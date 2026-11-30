@@ -669,7 +669,7 @@ kestractl plugins download 1.3.9
 # Custom output directory
 kestractl plugins download 1.3.9 --plugins-dir ./vendor/plugins
 
-# Parallel downloads
+# Change the number of parallel downloads (default 4)
 kestractl plugins download 1.3.9 --concurrency 4
 
 # `develop` and `latest` are aliases for the in-development version
