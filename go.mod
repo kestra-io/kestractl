@@ -12,7 +12,7 @@ require (
 
 require (
 	github.com/dustin/go-humanize v1.1.0
-	github.com/kestra-io/client-sdk/go-sdk/v2 v2.0.5-0.20261201075821-e2c3983d657e
+	github.com/kestra-io/client-sdk/go-sdk/v2 v2.1.0
 )
 
 require (
