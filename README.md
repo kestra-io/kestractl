@@ -1,7 +1,7 @@
 # kestractl
 
 <!-- compat-badges:start -->
-[![Compatible Kestra versions](https://img.shields.io/badge/Kestra-2.0%20%7C%201.3%20%7C%201.2%20%7C%201.1%20%7C%201.0-8405FF?style=for-the-badge&labelColor=15112B)](COMPATIBLE_KESTRA_VERSION.properties)
+[![Compatible Kestra versions](https://img.shields.io/badge/Kestra-2.1%20%7C%202.0%20%7C%201.3%20%7C%201.2%20%7C%201.1%20%7C%201.0-8405FF?style=for-the-badge&labelColor=15112B)](COMPATIBLE_KESTRA_VERSION.properties)
 [![Kestra develop](https://img.shields.io/badge/develop-tracked-6B4BA8?style=for-the-badge&labelColor=15112B)](COMPATIBLE_KESTRA_VERSION.properties)
 <!-- compat-badges:end -->
 
