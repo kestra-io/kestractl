@@ -218,7 +218,7 @@ Authentication:
 	}
 
 	cmd.Flags().StringVar(&pluginsDir, "plugins-dir", "./plugins", "Directory to write downloaded JARs into")
-	cmd.Flags().IntVar(&concurrency, "concurrency", 1, "Number of parallel downloads")
+	cmd.Flags().IntVar(&concurrency, "concurrency", 4, "Number of parallel downloads")
 	cmd.Flags().BoolVar(&forceRedownload, "force-redownload", false, "Re-download plugins even if they already exist")
 	cmd.Flags().StringVar(&edition, "edition", "ALL", "Edition to download: ALL, OSS (open-source only), or EE (enterprise only)")
 	cmd.Flags().BoolVar(&keepOnlyLastVersion, "keep-only-last-version", true, "Remove older versions of each plugin from the plugins directory after downloading")

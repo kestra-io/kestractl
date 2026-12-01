@@ -292,8 +292,9 @@ func TestKVUpdateCommand_HasTTLFlag(t *testing.T) {
 }
 
 func TestKVWriteCommand_TTLPassedToAPI(t *testing.T) {
-	var gotQuery string
+	var gotTTL, gotQuery string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotTTL = r.Header.Get("ttl")
 		gotQuery = r.URL.RawQuery
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -304,8 +305,13 @@ func TestKVWriteCommand_TTLPassedToAPI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runKVWrite error: %v", err)
 	}
-	if !strings.Contains(gotQuery, "ttl=PT1H") {
-		t.Errorf("expected ttl query param, got %q", gotQuery)
+	// Kestra reads the TTL from a header (@Header("ttl") in KVController); a query
+	// param is silently ignored, which is what go-sdk v2.0.4 sent.
+	if gotTTL != "PT1H" {
+		t.Errorf("expected ttl header PT1H, got %q", gotTTL)
+	}
+	if strings.Contains(gotQuery, "ttl=") {
+		t.Errorf("ttl must not be sent as a query param, got %q", gotQuery)
 	}
 	if !strings.Contains(buf.String(), "TTL: PT1H") {
 		t.Errorf("expected TTL in output, got:\n%s", buf.String())
