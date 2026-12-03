@@ -131,7 +131,8 @@ jobs:
       # GITHUB_TOKEN can't write to another repo, so the bot pushes the cask to the tap.
       - name: Generate tap app token
         id: tap-token
-        uses: actions/create-github-app-token@v3
+        if: steps.target.outputs.dry_run == 'false'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           client-id: ${{ secrets.GH_BOT_APP_ID }}
           private-key: ${{ secrets.GH_BOT_PRIVATE_KEY }}
