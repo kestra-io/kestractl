@@ -145,11 +145,13 @@ func runLogin(ctx context.Context, opts loginOptions, manager *AuthManager, out 
 		return err
 	}
 
-	fmt.Fprintf(out, "Open %s\n", started.VerificationURIComplete)
-	fmt.Fprintf(out, "and check that the page shows the code %s, then approve.\n", started.UserCode)
-	if opts.openBrowser != nil && isWebURL(started.VerificationURIComplete) {
-		_ = opts.openBrowser(started.VerificationURIComplete)
+	fmt.Fprintf(out, "Your code: %s\n", started.UserCode)
+	if opts.openBrowser != nil && isWebURL(started.VerificationURIComplete) && opts.openBrowser(started.VerificationURIComplete) == nil {
+		fmt.Fprintf(out, "Opened %s\n", started.VerificationURIComplete)
+	} else {
+		fmt.Fprintf(out, "Open %s\n", started.VerificationURIComplete)
 	}
+	fmt.Fprintln(out, "Check that the page shows the same code, then approve.")
 	fmt.Fprintln(out, "Waiting for the approval...")
 
 	interval := time.Duration(max(started.Interval, 1)) * time.Second

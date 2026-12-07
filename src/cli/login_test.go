@@ -85,8 +85,8 @@ func TestRunLoginShouldSaveTheTokenInAContextWhenApproved(t *testing.T) {
 	if strings.Contains(out.String(), "the-api-token") {
 		t.Fatalf("the token must never be printed, got:\n%s", out.String())
 	}
-	if !strings.Contains(out.String(), "WGVZ-KJDD") {
-		t.Fatalf("expected the user code to be printed, got:\n%s", out.String())
+	if !strings.Contains(out.String(), "Your code: WGVZ-KJDD") || !strings.Contains(out.String(), "Opened https://kestra.example.com/ui/device?code=WGVZ-KJDD") {
+		t.Fatalf("expected the user code and the opened page to be printed, got:\n%s", out.String())
 	}
 	if len(*opened) != 1 || (*opened)[0] != "https://kestra.example.com/ui/device?code=WGVZ-KJDD" {
 		t.Fatalf("expected the verification URL to be opened once, got %v", *opened)
