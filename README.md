@@ -135,6 +135,14 @@ kestractl config add default http://localhost:8080 main --token YOUR_TOKEN --def
 kestractl config add default http://localhost:8080 main --username you@example.com --password YOUR_PASSWORD --default
 ```
 
+On Kestra Enterprise Edition with `kestra.security.device-authorization.enabled: true`, sign in from the browser instead of copying a token:
+
+```bash
+kestractl login default --host https://kestra.example.com --tenant main --default
+```
+
+kestractl shows a code and opens the verification page (`--no-browser` only prints its URL). Check that the page shows the same code and approve: the API token created for kestractl is saved in the context and never displayed. Without a context name, `login` refreshes the default context when it points at the same host, and otherwise creates a context named after the host.
+
 This creates a configuration file at `~/.kestractl/config.yaml`:
 
 ```yaml
