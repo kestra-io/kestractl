@@ -6,10 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -143,6 +144,7 @@ type resolvedAuth struct {
 
 // resolveConfig returns (host, tenant, auth, error) using Viper for precedence: flags > env > config file.
 func resolveConfig() (string, string, resolvedAuth, error) {
+	// Checked here, not in initializeConfig, so config commands still run with a stale KESTRACTL_CONTEXT.
 	if err := checkSelectedContext(); err != nil {
 		return "", "", resolvedAuth{}, err
 	}
@@ -169,32 +171,30 @@ func resolveConfig() (string, string, resolvedAuth, error) {
 	return host, tenant, auth, nil
 }
 
-// selectedContextName returns the context named by --context or
-// KESTRACTL_CONTEXT, or the config file's default context when neither is set.
+// explicitContextName returns the context named by --context or KESTRACTL_CONTEXT, or "".
+func explicitContextName() string {
+	return strings.TrimSpace(viper.GetString(FlagContext))
+}
+
+// selectedContextName returns the explicit context, or the config file's default context.
 func selectedContextName() string {
-	if name := strings.TrimSpace(viper.GetString(FlagContext)); name != "" {
+	if name := explicitContextName(); name != "" {
 		return name
 	}
 	return viper.GetString("default_context")
 }
 
-// checkSelectedContext rejects a context named by --context or KESTRACTL_CONTEXT
-// that is not saved. Falling back to the default context here would send the
-// command to an instance the user did not ask for.
+// checkSelectedContext rejects an explicit context that is not saved, so a typo
+// never falls back to the default context and hits the wrong instance.
 func checkSelectedContext() error {
-	name := strings.TrimSpace(viper.GetString(FlagContext))
+	name := explicitContextName()
 	if name == "" || viper.IsSet("contexts."+name) {
 		return nil
 	}
-	contexts := viper.GetStringMap("contexts")
-	saved := make([]string, 0, len(contexts))
-	for n := range contexts {
-		saved = append(saved, n)
-	}
+	saved := slices.Sorted(maps.Keys(viper.GetStringMap("contexts")))
 	if len(saved) == 0 {
 		return fmt.Errorf("context %q not found: no contexts are saved, add one with 'kestractl config add'", name)
 	}
-	sort.Strings(saved)
 	return fmt.Errorf("context %q not found: saved contexts are %s", name, strings.Join(saved, ", "))
 }
 

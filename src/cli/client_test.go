@@ -606,6 +606,13 @@ func TestResolveConfigSelectedContext(t *testing.T) {
 			want:   resolved{"http://flag.invalid", "flagtenant", resolvedAuth{Method: authMethodToken, Token: "flag-token"}},
 		},
 		{
+			name:   "KESTRACTL_HOST overrides the selected context's host",
+			config: twoContextConfig,
+			env:    map[string]string{"KESTRACTL_HOST": "http://env.invalid"},
+			args:   []string{"--context", "prod"},
+			want:   resolved{"http://env.invalid", "prodtenant", prod.auth},
+		},
+		{
 			name:     "unknown context is rejected, not replaced by the default",
 			config:   twoContextConfig,
 			args:     []string{"--context", "staging"},
