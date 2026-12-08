@@ -619,6 +619,12 @@ func TestResolveConfigSelectedContext(t *testing.T) {
 			errorHas: `context "staging" not found: saved contexts are dev, prod`,
 		},
 		{
+			name:     "a field path inside a context is not a context",
+			config:   twoContextConfig,
+			args:     []string{"--context", "dev.host"},
+			errorHas: `context "dev.host" not found`,
+		},
+		{
 			name:     "unknown context from the env var is rejected",
 			config:   twoContextConfig,
 			env:      map[string]string{"KESTRACTL_CONTEXT": "staging"},

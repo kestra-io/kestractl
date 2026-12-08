@@ -184,10 +184,14 @@ func selectedContextName() string {
 // that is not saved, so a typo never falls back to the default context.
 func checkSelectedContext() error {
 	name := viper.GetString(FlagContext)
-	if name == "" || viper.IsSet("contexts."+name) {
+	if name == "" {
 		return nil
 	}
+	// Viper lowercases config keys. Matching keys, not IsSet, keeps a path like "dev.host" from passing.
 	saved := slices.Sorted(maps.Keys(viper.GetStringMap("contexts")))
+	if slices.Contains(saved, strings.ToLower(name)) {
+		return nil
+	}
 	if len(saved) == 0 {
 		return fmt.Errorf("context %q not found: no contexts are saved, add one with 'kestractl config add'", name)
 	}

@@ -191,7 +191,7 @@ Following the [12-factor app](https://12factor.net/config) methodology, configur
 
 1. **Command-line flags** (`--host`, `--token`, etc.) - Highest priority
 2. **Environment variables** (`KESTRACTL_HOST`, `KESTRACTL_TOKEN`, etc.)
-3. **Config file** (`~/.kestractl/config.yaml` or custom via `--config`)
+3. **Config file** (`~/.kestractl/config.yaml` or custom via `--config`), using the context named by `--context`, then `KESTRACTL_CONTEXT`, then `default_context`
 4. **Default values** - Lowest priority
 
 This allows you to:
