@@ -467,6 +467,10 @@ func resolveVersion(version string) string {
 }
 
 func runPluginsInstall(out io.Writer, kestraVersion string, pluginsDir string, concurrency int, forceRedownload bool, license string, keepOnlyLastVersion bool, globalTimeout time.Duration, mavenRepositories []string, mavenUsername string, mavenPassword string, headers []string, explicitPlugins []pluginArtifact) error {
+	if concurrency < 1 {
+		return errors.New("--concurrency must be at least 1")
+	}
+
 	parsedHeaders, err := parseHeaders(headers)
 	if err != nil {
 		return fmt.Errorf("invalid --header value: %w", err)
