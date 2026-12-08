@@ -11,20 +11,20 @@ import (
 
 func TestUsagePrintedOnlyForUsageErrors(t *testing.T) {
 	t.Setenv("KESTRACTL_TELEMETRY_DISABLED", "true")
-	original := newClientFunc
+	originalClient, originalOutput := newClientFunc, globalFlags.Output
 	newClientFunc = func() (*Client, error) { return nil, errors.New("API error: Resource not found") }
-	t.Cleanup(func() { newClientFunc = original })
+	t.Cleanup(func() { newClientFunc, globalFlags.Output = originalClient, originalOutput })
 	config := writeAuthConfig(t, "")
 
 	tests := []struct {
-		name        string
-		args        []string
-		isUsageWant bool
+		name             string
+		args             []string
+		shouldPrintUsage bool
 	}{
-		{name: "runtime failure", args: []string{"roles", "create", "--name", "x"}, isUsageWant: false},
-		{name: "missing required flag", args: []string{"roles", "create"}, isUsageWant: true},
-		{name: "wrong number of arguments", args: []string{"flows", "validate"}, isUsageWant: true},
-		{name: "unknown flag", args: []string{"flows", "list", "--nope"}, isUsageWant: true},
+		{name: "runtime failure", args: []string{"roles", "create", "--name", "x"}, shouldPrintUsage: false},
+		{name: "missing required flag", args: []string{"roles", "create"}, shouldPrintUsage: true},
+		{name: "wrong number of arguments", args: []string{"flows", "validate"}, shouldPrintUsage: true},
+		{name: "unknown flag", args: []string{"flows", "list", "--nope"}, shouldPrintUsage: true},
 	}
 
 	for _, tt := range tests {
@@ -40,8 +40,8 @@ func TestUsagePrintedOnlyForUsageErrors(t *testing.T) {
 			if err := root.Execute(); err == nil {
 				t.Fatal("expected an error")
 			}
-			if got := strings.Contains(out.String(), "Usage:"); got != tt.isUsageWant {
-				t.Fatalf("usage printed = %v, want %v, output:\n%s", got, tt.isUsageWant, out.String())
+			if got := strings.Contains(out.String(), "Usage:"); got != tt.shouldPrintUsage {
+				t.Fatalf("usage printed = %v, want %v, output:\n%s", got, tt.shouldPrintUsage, out.String())
 			}
 		})
 	}
