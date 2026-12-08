@@ -171,23 +171,19 @@ func resolveConfig() (string, string, resolvedAuth, error) {
 	return host, tenant, auth, nil
 }
 
-// explicitContextName returns the context named by --context or KESTRACTL_CONTEXT, or "".
-func explicitContextName() string {
-	return strings.TrimSpace(viper.GetString(FlagContext))
-}
-
-// selectedContextName returns the explicit context, or the config file's default context.
+// selectedContextName returns the context named by --context or KESTRACTL_CONTEXT,
+// or the config file's default context when neither is set.
 func selectedContextName() string {
-	if name := explicitContextName(); name != "" {
+	if name := viper.GetString(FlagContext); name != "" {
 		return name
 	}
 	return viper.GetString("default_context")
 }
 
-// checkSelectedContext rejects an explicit context that is not saved, so a typo
-// never falls back to the default context and hits the wrong instance.
+// checkSelectedContext rejects a context named by --context or KESTRACTL_CONTEXT
+// that is not saved, so a typo never falls back to the default context.
 func checkSelectedContext() error {
-	name := explicitContextName()
+	name := viper.GetString(FlagContext)
 	if name == "" || viper.IsSet("contexts."+name) {
 		return nil
 	}
