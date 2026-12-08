@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 )
 
 func TestTestSuitesListCommand_ClientError(t *testing.T) {
@@ -615,21 +615,22 @@ func TestTestSuiteFailuresPropagate(t *testing.T) {
 }
 
 func TestTestSuiteOutcomeErrorsSuppressUsage(t *testing.T) {
+	t.Setenv("KESTRACTL_TELEMETRY_DISABLED", "true")
 	originalClient, originalOutput := newClientFunc, globalFlags.Output
 	defer func() { newClientFunc, globalFlags.Output = originalClient, originalOutput }()
 	file := t.TempDir() + "/suite.yaml"
 	if err := os.WriteFile(file, []byte("id: suite\nnamespace: ns\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	config := writeAuthConfig(t, "")
 	for _, tc := range []struct {
 		name     string
-		command  func() *cobra.Command
 		args     []string
 		response string
 	}{
-		{"run", newTestSuitesRunCommand, []string{"ns", "suite"}, `{"id":"result","testSuiteId":"suite","namespace":"ns","flowId":"flow","startDate":"2026-10-30T00:00:00Z","endDate":"2026-10-30T00:00:01Z","state":"FAILED","results":[]}`},
-		{"run-by-query", newTestSuitesRunByQueryCommand, nil, `{"numberOfTestSuitesToBeRun":1,"numberOfTestCasesToBeRun":0,"results":[{"id":"result","testSuiteId":"suite","namespace":"ns","flowId":"flow","startDate":"2026-10-30T00:00:00Z","endDate":"2026-10-30T00:00:01Z","state":"FAILED"}]}`},
-		{"validate", newTestSuitesValidateCommand, []string{"--file", file}, `{"index":0,"constraints":"invalid suite"}`},
+		{"run", []string{"ns", "suite"}, `{"id":"result","testSuiteId":"suite","namespace":"ns","flowId":"flow","startDate":"2026-10-30T00:00:00Z","endDate":"2026-10-30T00:00:01Z","state":"FAILED","results":[]}`},
+		{"run-by-query", nil, `{"numberOfTestSuitesToBeRun":1,"numberOfTestCasesToBeRun":0,"results":[{"id":"result","testSuiteId":"suite","namespace":"ns","flowId":"flow","startDate":"2026-10-30T00:00:00Z","endDate":"2026-10-30T00:00:01Z","state":"FAILED"}]}`},
+		{"validate", []string{"--file", file}, `{"index":0,"constraints":"invalid suite"}`},
 	} {
 		for _, format := range []string{"table", "json"} {
 			t.Run(tc.name+"/"+format, func(t *testing.T) {
@@ -640,12 +641,14 @@ func TestTestSuiteOutcomeErrorsSuppressUsage(t *testing.T) {
 				}))
 				defer server.Close()
 				newClientFunc = func() (*Client, error) { return newTestClient(t, server.URL), nil }
-				cmd := tc.command()
+				viper.Reset()
+				t.Cleanup(viper.Reset)
+				root := NewRootCommand()
 				var stdout, stderr bytes.Buffer
-				cmd.SetOut(&stdout)
-				cmd.SetErr(&stderr)
-				cmd.SetArgs(tc.args)
-				if err := cmd.Execute(); err == nil {
+				root.SetOut(&stdout)
+				root.SetErr(&stderr)
+				root.SetArgs(append([]string{"test-suites", tc.name, "--config", config, "--output", format}, tc.args...))
+				if err := root.Execute(); err == nil {
 					t.Fatal("expected failed outcome to return an error")
 				}
 				if strings.Contains(stdout.String()+stderr.String(), "Usage:") {

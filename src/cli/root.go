@@ -73,6 +73,16 @@ Compatibility:
   on a feature only Kestra 2.0 introduced report that explicitly instead
   of appearing to succeed against an older server.`,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			// Cobra checks required flags and flag groups after this hook, so check them here first.
+			// Any error after this point is a runtime failure, which should not print the usage.
+			if err := cmd.ValidateRequiredFlags(); err != nil {
+				return err
+			}
+			if err := cmd.ValidateFlagGroups(); err != nil {
+				return err
+			}
+			cmd.SilenceUsage = true
+
 			if cmd.Annotations[AnnotationOffline] == "true" {
 				return nil
 			}

@@ -130,9 +130,8 @@ func newNamespaceFilesUploadCommand() *cobra.Command {
 	var noRoot bool
 
 	cmd := &cobra.Command{
-		Use:          "upload <namespace> <local-path> <path>",
-		Short:        "Upload namespace files.",
-		SilenceUsage: true,
+		Use:   "upload <namespace> <local-path> <path>",
+		Short: "Upload namespace files.",
 		Long: `Upload a local file or directory to a namespace path.
 
 When a directory is provided, all files are uploaded recursively.
@@ -205,9 +204,8 @@ func newNamespaceFilesDeleteCommand() *cobra.Command {
 	var force bool
 
 	cmd := &cobra.Command{
-		Use:          "delete <namespace> <path>",
-		Short:        "Delete namespace files.",
-		SilenceUsage: true,
+		Use:   "delete <namespace> <path>",
+		Short: "Delete namespace files.",
 		Long: `Delete a namespace file or directory.
 
 Deleting directories requires --recursive. Missing targets return an error by default.

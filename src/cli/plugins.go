@@ -294,9 +294,8 @@ func newPluginsGetCommand() *cobra.Command {
 	var compatibleFor string
 
 	cmd := &cobra.Command{
-		Use:          "get <groupId:artifactId[:version]>",
-		Short:        "Download a single plugin by Maven coordinates",
-		SilenceUsage: true,
+		Use:   "get <groupId:artifactId[:version]>",
+		Short: "Download a single plugin by Maven coordinates",
 		Long: `Download a single plugin JAR by its Maven coordinates (groupId:artifactId:version)
 into --plugins-dir, without downloading the full compatibility set for a version.
 This lets users install a single plugin into their plugins/ directory without pulling every plugin for a Kestra version.

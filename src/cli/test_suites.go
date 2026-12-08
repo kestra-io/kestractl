@@ -213,9 +213,8 @@ func newTestSuitesRunCommand() *cobra.Command {
 	var testCases []string
 
 	cmd := &cobra.Command{
-		SilenceUsage: true,
-		Use:          "run <namespace> <id>",
-		Short:        "Run a test suite.",
+		Use:   "run <namespace> <id>",
+		Short: "Run a test suite.",
 		Example: `  kestractl test-suites run my.namespace my-test-suite
   kestractl test-suites run my.namespace my-test-suite --test-case case1 --test-case case2
   kestractl test-suites run my.namespace my-test-suite --output json`,
@@ -403,9 +402,8 @@ func newTestSuitesValidateCommand() *cobra.Command {
 	var filePath string
 
 	cmd := &cobra.Command{
-		SilenceUsage: true,
-		Use:          "validate",
-		Short:        "Validate a test suite YAML definition.",
+		Use:   "validate",
+		Short: "Validate a test suite YAML definition.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := validateOutputFormat(); err != nil {
 				return err
@@ -711,10 +709,9 @@ func newTestSuitesRunByQueryCommand() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		SilenceUsage: true,
-		Use:          "run-by-query",
-		Short:        "Run test suites matching a query.",
-		Long:         "Run multiple test suites that match the given namespace/flow filters.",
+		Use:   "run-by-query",
+		Short: "Run test suites matching a query.",
+		Long:  "Run multiple test suites that match the given namespace/flow filters.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := validateOutputFormat(); err != nil {
 				return err

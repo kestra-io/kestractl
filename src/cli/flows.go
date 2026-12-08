@@ -931,9 +931,8 @@ func newFlowsDeployCommand() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:          "deploy <path>",
-		Short:        "Deploy flows from a YAML file or directory.",
-		SilenceUsage: true,
+		Use:   "deploy <path>",
+		Short: "Deploy flows from a YAML file or directory.",
 		Long: `Deploy flow definitions from a local YAML file or directory to Kestra.
 
 When a directory is provided, all .yaml and .yml files are deployed recursively by default.
@@ -1036,9 +1035,8 @@ func newFlowsValidateCommand() *cobra.Command {
 	var recursive bool
 
 	cmd := &cobra.Command{
-		Use:          "validate <path>",
-		Short:        "Validate flows from a YAML file or directory.",
-		SilenceUsage: true,
+		Use:   "validate <path>",
+		Short: "Validate flows from a YAML file or directory.",
 		Long: `Validate flow definitions from a local YAML file or directory.
 
 When a directory is provided, all .yaml and .yml files are validated recursively by default.
@@ -3171,8 +3169,7 @@ With --delete, the returned list (JSON output) also contains the deleted flows.`
 
   # Sync the top-level files of a directory and delete flows not present in it
   kestractl flows namespace-sync prod.analytics ./flows --recursive=false --delete`,
-		Args:         cobra.ExactArgs(2),
-		SilenceUsage: true,
+		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
