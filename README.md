@@ -161,9 +161,17 @@ kestractl config add prod https://prod.kestra.io production --token PROD_TOKEN
 # List all contexts
 kestractl config show
 
-# Switch between contexts
+# Switch the default context
 kestractl config use prod
+
+# Use a context for one command, without changing the default
+kestractl flows list --context prod
+
+# Use a context for the whole shell session or CI job
+export KESTRACTL_CONTEXT=prod
 ```
+
+`--context` wins over `KESTRACTL_CONTEXT`, and both win over the default context. A name that is not saved fails with the list of saved contexts instead of falling back to the default. Explicit `--host`, `--tenant` and `--token` flags, and `KESTRACTL_HOST`-style variables, still override the values of the selected context.
 
 ### Environment Variables
 
