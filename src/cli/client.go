@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -142,6 +144,11 @@ type resolvedAuth struct {
 
 // resolveConfig returns (host, tenant, auth, error) using Viper for precedence: flags > env > config file.
 func resolveConfig() (string, string, resolvedAuth, error) {
+	// Checked here, not in initializeConfig, so config commands still run with a stale KESTRACTL_CONTEXT.
+	if err := checkSelectedContext(); err != nil {
+		return "", "", resolvedAuth{}, err
+	}
+
 	// Viper handles precedence automatically: flags > env > config > defaults
 	host := strings.TrimSpace(viper.GetString(FlagHost))
 	tenant := viper.GetString(FlagTenant)
@@ -164,6 +171,33 @@ func resolveConfig() (string, string, resolvedAuth, error) {
 	return host, tenant, auth, nil
 }
 
+// selectedContextName returns the context named by --context or KESTRACTL_CONTEXT,
+// or the config file's default context when neither is set.
+func selectedContextName() string {
+	if name := viper.GetString(FlagContext); name != "" {
+		return name
+	}
+	return viper.GetString("default_context")
+}
+
+// checkSelectedContext rejects a context named by --context or KESTRACTL_CONTEXT
+// that is not saved, so a typo never falls back to the default context.
+func checkSelectedContext() error {
+	name := viper.GetString(FlagContext)
+	if name == "" {
+		return nil
+	}
+	// Viper lowercases config keys. Matching keys, not IsSet, keeps a path like "dev.host" from passing.
+	saved := slices.Sorted(maps.Keys(viper.GetStringMap("contexts")))
+	if slices.Contains(saved, strings.ToLower(name)) {
+		return nil
+	}
+	if len(saved) == 0 {
+		return fmt.Errorf("context %q not found: no contexts are saved, add one with 'kestractl config add'", name)
+	}
+	return fmt.Errorf("context %q not found: saved contexts are %s", name, strings.Join(saved, ", "))
+}
+
 // explicitAuthFlags records which auth flags the user set on the command line
 // with a non-empty value. It is populated by initializeConfig and stays empty
 // for callers that never parse flags.
@@ -181,7 +215,7 @@ func authFieldFromEnv(name string) bool {
 
 // authFieldResolved reports whether the named auth field has any value at all.
 // Used as the last source in the precedence chain, where a value can only come
-// from the config file's default context.
+// from the config file's selected context.
 func authFieldResolved(name string) bool { return viper.GetString(name) != "" }
 
 // resolveAuth picks the authentication method and its values.
@@ -237,7 +271,7 @@ func resolveAuth() (resolvedAuth, error) {
 func missingAuthFieldsError(missing []string) error {
 	hints := make([]string, 0, len(missing))
 	for _, name := range missing {
-		hints = append(hints, fmt.Sprintf("--%s, %s_%s, or %q in the config file's default context", name, envPrefix, strings.ToUpper(name), name))
+		hints = append(hints, fmt.Sprintf("--%s, %s_%s, or %q in the selected context of the config file", name, envPrefix, strings.ToUpper(name), name))
 	}
 	return fmt.Errorf("incomplete authentication: missing %s (set %s)", strings.Join(missing, " and "), strings.Join(hints, "; "))
 }
