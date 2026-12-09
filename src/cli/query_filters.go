@@ -28,6 +28,13 @@ func addByQueryFilterFlags(cmd *cobra.Command, f *byQueryFilterFlags) {
 		"Additional match filter as FIELD:OPERATION:VALUE (e.g. STATE:EQUALS:SUCCESS); repeatable")
 }
 
+// addRequiredByQueryFilterFlags registers the shared selection flags and
+// requires at least one of them, for commands that call resolve.
+func addRequiredByQueryFilterFlags(cmd *cobra.Command, f *byQueryFilterFlags) {
+	addByQueryFilterFlags(cmd, f)
+	cmd.MarkFlagsOneRequired("namespace", "flow", "filter")
+}
+
 // extraFilters merges the convenience flags into the raw FIELD:OPERATION:VALUE
 // list understood by parseQueryFilters.
 func (f *byQueryFilterFlags) extraFilters() []string {

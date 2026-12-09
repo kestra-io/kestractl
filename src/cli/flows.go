@@ -2101,9 +2101,6 @@ if --delete is set (default false).`,
 			if err != nil {
 				return err
 			}
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			content, err := os.ReadFile(filePath)
 			if err != nil {
 				return fmt.Errorf("failed to read file: %w", err)
@@ -2121,6 +2118,7 @@ if --delete is set (default false).`,
 	cmd.Flags().BoolVar(&deleteUnlisted, "delete", false, "Delete flows not present in the file")
 	cmd.Flags().BoolVar(&allowNamespaceChild, "allow-namespace-child", false, "Allow updating flows in child namespaces")
 
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 
@@ -2173,9 +2171,6 @@ func newFlowsGenerateGraphFromSourceCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			content, err := os.ReadFile(filePath)
 			if err != nil {
 				return fmt.Errorf("failed to read file: %w", err)
@@ -2191,6 +2186,7 @@ func newFlowsGenerateGraphFromSourceCommand() *cobra.Command {
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the flow YAML file (required)")
 	cmd.Flags().StringArrayVar(&subflows, "subflow", nil, "Subflow tasks to expand (repeatable)")
 
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 
@@ -2826,9 +2822,6 @@ func newFlowsExpressionsCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			client, err := newClientFunc()
 			if err != nil {
 				return err
@@ -2839,6 +2832,7 @@ func newFlowsExpressionsCommand() *cobra.Command {
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the flow YAML file (required)")
 	cmd.Flags().StringVar(&taskID, "task-id", "", "Optional task ID to scope the expression context")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 
@@ -2972,9 +2966,6 @@ func newFlowsValidateTaskCommand() *cobra.Command {
   kestractl flows validate-task --file task.yaml --section tasks
   kestractl flows validate-task --file task.yaml --output json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -2989,6 +2980,7 @@ func newFlowsValidateTaskCommand() *cobra.Command {
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to YAML task definition file (required)")
 	cmd.Flags().StringVar(&section, "section", "tasks", "Flow section containing this task (tasks, errors, finally)")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 
@@ -3020,9 +3012,6 @@ func newFlowsValidateTriggerCommand() *cobra.Command {
 		Example: `  kestractl flows validate-trigger --file trigger.yaml
   kestractl flows validate-trigger --file trigger.yaml --output json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -3036,6 +3025,7 @@ func newFlowsValidateTriggerCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to YAML trigger definition file (required)")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 

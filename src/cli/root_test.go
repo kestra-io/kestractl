@@ -21,8 +21,13 @@ func TestUsagePrintedOnlyForUsageErrors(t *testing.T) {
 		args             []string
 		shouldPrintUsage bool
 	}{
-		{name: "runtime failure", args: []string{"roles", "create", "--name", "x"}, shouldPrintUsage: false},
-		{name: "missing required flag", args: []string{"roles", "create"}, shouldPrintUsage: true},
+		{name: "runtime failure", args: []string{"roles", "create", "--name", "x", "--permission", "FLOW:READ"}, shouldPrintUsage: false},
+		{name: "runtime failure after a check in RunE", args: []string{"flows", "validate-by-query", "--all"}, shouldPrintUsage: false},
+		{name: "missing required flag", args: []string{"dashboards", "create"}, shouldPrintUsage: true},
+		{name: "missing one of a flag group", args: []string{"executions", "delete-by-query"}, shouldPrintUsage: true},
+		{name: "conflicting flags", args: []string{"roles", "create", "--name", "x", "--permission", "FLOW:READ", "--permissions-file", "p.yaml"}, shouldPrintUsage: true},
+		{name: "invalid output format", args: []string{"flows", "list", "-o", "yaml"}, shouldPrintUsage: true},
+		{name: "usage mistake found in RunE", args: []string{"secrets", "set", "ns", "key"}, shouldPrintUsage: true},
 		{name: "wrong number of arguments", args: []string{"flows", "validate"}, shouldPrintUsage: true},
 		{name: "unknown flag", args: []string{"flows", "list", "--nope"}, shouldPrintUsage: true},
 	}

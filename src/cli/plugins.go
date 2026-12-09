@@ -179,13 +179,16 @@ Authentication:
 				return err
 			}
 			if len(pluginsList) > 0 && len(configPaths) > 0 {
+				cmd.SilenceUsage = false
 				return fmt.Errorf("--plugins and --from-config are mutually exclusive")
 			}
 			if compatibleFor != "" {
 				if len(configPaths) > 0 {
+					cmd.SilenceUsage = false
 					return fmt.Errorf("--compatible-for and --from-config are mutually exclusive: --from-config already resolves versions from the version argument")
 				}
 				if len(pluginsList) == 0 {
+					cmd.SilenceUsage = false
 					return fmt.Errorf("--compatible-for requires --plugins: without it, pass the Kestra version as the argument to download the whole compatibility set")
 				}
 			}

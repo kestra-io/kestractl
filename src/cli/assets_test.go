@@ -185,7 +185,7 @@ func TestAssetsDeleteByQueryCommand_NoFilter(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when no selection filter is provided")
 	}
-	if !strings.Contains(err.Error(), "selection filter is required") {
+	if !strings.Contains(err.Error(), "[namespace flow filter] is required") {
 		t.Fatalf("expected filter-required error, got: %v", err)
 	}
 }
@@ -381,7 +381,7 @@ func TestAssetsCreateCommand_NoFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --file is missing")
 	}
-	if !strings.Contains(err.Error(), "--file is required") {
+	if !strings.Contains(err.Error(), `"file" not set`) {
 		t.Fatalf("expected --file error, got: %v", err)
 	}
 }

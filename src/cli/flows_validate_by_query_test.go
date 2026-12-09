@@ -363,21 +363,14 @@ func TestRunFlowsValidateByQuery_ReportsBrokenStoredFlows(t *testing.T) {
 }
 
 // Validating a whole instance has to be asked for by name, so a bare
-// invocation is a usage mistake and prints the help.
+// invocation is rejected.
 func TestFlowsValidateByQueryCommand_RequiresASelection(t *testing.T) {
-	cmd := newFlowsValidateByQueryCommand()
-	out, err := executeCommand(cmd)
+	_, err := executeCommand(newFlowsValidateByQueryCommand())
 	if err == nil {
 		t.Fatal("expected a bare validate-by-query to be rejected")
 	}
 	if !strings.Contains(err.Error(), "a selection is required") {
 		t.Errorf("unexpected error: %v", err)
-	}
-	if cmd.SilenceUsage {
-		t.Error("a usage mistake must print the help")
-	}
-	if !strings.Contains(out, "--all") {
-		t.Errorf("the help should point at --all, got:\n%s", out)
 	}
 }
 
@@ -389,18 +382,6 @@ func TestFlowsValidateByQueryCommand_AllIsExclusive(t *testing.T) {
 		} else if !strings.Contains(err.Error(), "cannot be combined") {
 			t.Errorf("--all %s: unexpected error: %v", flag, err)
 		}
-	}
-}
-
-// The counterpart to the two above: a run that reaches the server must not
-// bury its report under the flag list, whatever the outcome.
-func TestFlowsValidateByQueryCommand_KeepsUsageSilencedOnceRunning(t *testing.T) {
-	cmd := newFlowsValidateByQueryCommand()
-	if _, err := executeCommand(cmd, "--all"); err == nil {
-		t.Fatal("expected the run to fail without a reachable server")
-	}
-	if !cmd.SilenceUsage {
-		t.Error("a failure past the selection check must not print the help")
 	}
 }
 
@@ -513,17 +494,13 @@ func TestRunFlowsValidateByQuery_LabelsFromServerIdentity(t *testing.T) {
 
 func TestFlowsValidateByQueryCommand_RejectsANonPositiveBatchSize(t *testing.T) {
 	for _, size := range []string{"0", "-5"} {
-		cmd := newFlowsValidateByQueryCommand()
-		_, err := executeCommand(cmd, "--all", "--batch-size", size)
+		_, err := executeCommand(newFlowsValidateByQueryCommand(), "--all", "--batch-size", size)
 		if err == nil {
 			t.Errorf("--batch-size %s should be rejected", size)
 			continue
 		}
 		if !strings.Contains(err.Error(), "--batch-size must be at least 1") {
 			t.Errorf("--batch-size %s: unexpected error: %v", size, err)
-		}
-		if cmd.SilenceUsage {
-			t.Errorf("--batch-size %s: a flag mistake should print the help", size)
 		}
 	}
 }

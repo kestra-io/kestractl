@@ -141,6 +141,7 @@ stripping a trailing newline that some secrets require.`,
 			var value string
 			switch {
 			case fromFile != "" && len(args) == 3:
+				cmd.SilenceUsage = false
 				return fmt.Errorf("--from-file cannot be combined with a positional value")
 			case fromFile != "":
 				data, err := os.ReadFile(fromFile)
@@ -151,6 +152,7 @@ stripping a trailing newline that some secrets require.`,
 			case len(args) == 3:
 				value = args[2]
 			default:
+				cmd.SilenceUsage = false
 				return fmt.Errorf("a value is required unless --from-file is set")
 			}
 

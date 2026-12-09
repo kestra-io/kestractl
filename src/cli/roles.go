@@ -63,6 +63,7 @@ func addRoleMutationFlags(cmd *cobra.Command, m *roleMutation) {
 		"Permission as TYPE:LEVEL[,LEVEL] (e.g. FLOW:READ,CREATE). Repeatable.")
 	cmd.Flags().StringVar(&m.permFile, "permissions-file", "",
 		"Path to a YAML or JSON file mapping resource types to permission levels")
+	cmd.MarkFlagsMutuallyExclusive("permission", "permissions-file")
 }
 
 // markChanged records which flags the operator actually passed on the command.
@@ -372,6 +373,7 @@ permission (via --permission or --permissions-file).`,
 
 	addRoleMutationFlags(cmd, &m)
 	_ = cmd.MarkFlagRequired("name")
+	cmd.MarkFlagsOneRequired("permission", "permissions-file")
 
 	return cmd
 }

@@ -683,7 +683,7 @@ func TestExecutionsLatestCommand_NoFlows(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when no --flow provided")
 	}
-	if !strings.Contains(err.Error(), "at least one --flow") {
+	if !strings.Contains(err.Error(), `"flow" not set`) {
 		t.Fatalf("expected flow-required error, got: %v", err)
 	}
 }
@@ -1066,7 +1066,7 @@ func TestExecutionsDownloadFileCommand_MissingPath(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --path not provided")
 	}
-	if !strings.Contains(err.Error(), "--path") {
+	if !strings.Contains(err.Error(), `"path" not set`) {
 		t.Fatalf("expected path error, got: %v", err)
 	}
 }

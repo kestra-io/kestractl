@@ -145,9 +145,6 @@ func newDashboardsCreateCommand() *cobra.Command {
 		Example: `  kestractl dashboards create --file my-dashboard.yml
   kestractl dashboards create --file my-dashboard.yml --output json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -161,6 +158,7 @@ func newDashboardsCreateCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the YAML dashboard definition file (required)")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 
@@ -191,9 +189,6 @@ func newDashboardsUpdateCommand() *cobra.Command {
 		Args:    cobra.ExactArgs(1),
 		Example: `  kestractl dashboards update <id> --file my-dashboard.yml`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -207,6 +202,7 @@ func newDashboardsUpdateCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the YAML dashboard definition file (required)")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 
@@ -327,9 +323,6 @@ func newDashboardsValidateCommand() *cobra.Command {
 		Example: `  kestractl dashboards validate --file my-dashboard.yml
   kestractl dashboards validate --file my-dashboard.yml --output json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -343,6 +336,7 @@ func newDashboardsValidateCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the YAML dashboard definition file (required)")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 
@@ -369,9 +363,6 @@ func newDashboardsValidateChartCommand() *cobra.Command {
 		Example: `  kestractl dashboards validate-chart --file my-chart.yml
   kestractl dashboards validate-chart --file my-chart.yml --output json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -385,6 +376,7 @@ func newDashboardsValidateChartCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the YAML chart definition file (required)")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 
@@ -412,9 +404,6 @@ func newDashboardsPreviewChartCommand() *cobra.Command {
 		Example: `  kestractl dashboards preview-chart --file my-chart.yml
   kestractl dashboards preview-chart --file my-chart.yml --output json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -428,6 +417,7 @@ func newDashboardsPreviewChartCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the YAML chart definition file (required)")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 
@@ -516,9 +506,6 @@ func newDashboardsExportChartCSVCommand() *cobra.Command {
 		Example: `  kestractl dashboards export-chart-csv --file my-chart.yml
   kestractl dashboards export-chart-csv --file my-chart.yml --output-file chart.csv`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			client, err := newClientFunc()
 			if err != nil {
 				return err
@@ -529,6 +516,7 @@ func newDashboardsExportChartCSVCommand() *cobra.Command {
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the YAML chart definition file (required)")
 	cmd.Flags().StringVar(&outputFile, "output-file", "", "Write CSV to this file instead of stdout")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 

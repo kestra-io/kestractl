@@ -412,9 +412,6 @@ func newTestSuitesValidateCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			content, err := os.ReadFile(filePath)
 			if err != nil {
 				return fmt.Errorf("failed to read file: %w", err)
@@ -429,6 +426,7 @@ func newTestSuitesValidateCommand() *cobra.Command {
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the test suite YAML file (required)")
 
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 

@@ -162,7 +162,7 @@ func TestTestSuitesValidateCommand_MissingFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --file not provided")
 	}
-	if !strings.Contains(err.Error(), "--file") {
+	if !strings.Contains(err.Error(), `"file" not set`) {
 		t.Fatalf("expected --file error, got: %v", err)
 	}
 }
