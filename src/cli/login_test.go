@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +38,10 @@ func deviceServer(t *testing.T, statuses ...string) (*httptest.Server, *[]*http.
 				w.WriteHeader(http.StatusTooManyRequests)
 				return
 			}
+			if status == "503" {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
 			if status == "APPROVED" {
 				_, _ = w.Write([]byte(`{"status":"APPROVED","token":"the-api-token","tokenName":"kestractl-on-laptop","username":"jane"}`))
 				return
@@ -51,12 +58,16 @@ func deviceServer(t *testing.T, statuses ...string) (*httptest.Server, *[]*http.
 func loginTestOptions(host string) (loginOptions, *[]time.Duration, *[]string) {
 	var waits []time.Duration
 	var opened []string
+	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	return loginOptions{
 		host:        host,
+		hostIsSet:   true,
 		clientName:  "kestractl on laptop",
 		openBrowser: func(target string) error { opened = append(opened, target); return nil },
+		now:         func() time.Time { return clock },
 		wait: func(_ context.Context, duration time.Duration) error {
 			waits = append(waits, duration)
+			clock = clock.Add(duration)
 			return nil
 		},
 	}, &waits, &opened
@@ -92,7 +103,7 @@ func TestRunLoginShouldSaveTheTokenInAContextWhenApproved(t *testing.T) {
 		t.Fatalf("expected the verification URL to be opened once, got %v", *opened)
 	}
 	want := []time.Duration{5 * time.Second, 5 * time.Second, 10 * time.Second}
-	if len(*waits) != len(want) || (*waits)[1] != want[1] || (*waits)[2] != want[2] {
+	if len(*waits) != len(want) || (*waits)[0] != want[0] || (*waits)[1] != want[1] || (*waits)[2] != want[2] {
 		t.Fatalf("expected waits %v (slower after a 429), got %v", want, *waits)
 	}
 }
@@ -140,17 +151,125 @@ func TestRunLoginShouldFailWhenTheCodeExpired(t *testing.T) {
 }
 
 func TestRunLoginShouldExplainWhenTheInstanceDoesNotOfferIt(t *testing.T) {
-	server := httptest.NewServer(http.NotFoundHandler())
+	// 404 when the feature is off on Enterprise Edition, 401 on the open source edition, where the route does not exist behind basic auth.
+	for _, code := range []int{http.StatusNotFound, http.StatusUnauthorized} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }))
+		t.Cleanup(server.Close)
+		opts, _, _ := loginTestOptions(server.URL)
+
+		err := runLogin(context.Background(), opts, NewAuthManager(t.TempDir()), &bytes.Buffer{})
+		if err == nil || !strings.Contains(err.Error(), "kestra.security.device-authorization.enabled") {
+			t.Fatalf("expected an explanation of the missing feature on %d, got: %v", code, err)
+		}
+	}
+}
+
+func TestRunLoginShouldStopAtTheDeadlineWhenNeverApproved(t *testing.T) {
+	server, _ := deviceServer(t, "PENDING")
+	opts, waits, _ := loginTestOptions(server.URL)
+
+	err := runLogin(context.Background(), opts, NewAuthManager(t.TempDir()), &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "expired") {
+		t.Fatalf("expected the code to expire, got: %v", err)
+	}
+	if len(*waits) != 120 {
+		t.Fatalf("expected to poll every 5s for the 600s the code lives, got %d polls", len(*waits))
+	}
+}
+
+func TestRunLoginShouldRetryWhenTheServerIsUnavailable(t *testing.T) {
+	server, _ := deviceServer(t, "503", "503", "APPROVED")
+	opts, _, _ := loginTestOptions(server.URL)
+
+	if err := runLogin(context.Background(), opts, NewAuthManager(t.TempDir()), &bytes.Buffer{}); err != nil {
+		t.Fatalf("expected the sign-in to survive a restarting server, got: %v", err)
+	}
+}
+
+func TestRunLoginShouldFailOnAnUnknownStatus(t *testing.T) {
+	server, _ := deviceServer(t, "SLOW_DOWN")
+	opts, _, _ := loginTestOptions(server.URL)
+
+	err := runLogin(context.Background(), opts, NewAuthManager(t.TempDir()), &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), `unexpected status "SLOW_DOWN"`) {
+		t.Fatalf("expected an unexpected status error, got: %v", err)
+	}
+}
+
+func TestRunLoginShouldReportARedirectInsteadOfFollowingIt(t *testing.T) {
+	target, requests := deviceServer(t, "APPROVED")
+	server := httptest.NewServer(http.RedirectHandler(target.URL+deviceAuthorizationsPath, http.StatusFound))
 	t.Cleanup(server.Close)
 	opts, _, _ := loginTestOptions(server.URL)
 
 	err := runLogin(context.Background(), opts, NewAuthManager(t.TempDir()), &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "kestra.security.device-authorization.enabled") {
-		t.Fatalf("expected an explanation of the missing feature, got: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "redirects to") || !strings.Contains(err.Error(), target.URL) {
+		t.Fatalf("expected the redirect to be reported, got: %v", err)
+	}
+	if len(*requests) != 0 {
+		t.Fatalf("the redirect must not be followed, got %d requests on the target", len(*requests))
 	}
 }
 
-func TestRunLoginShouldReuseTheDefaultContextOfTheSameHostOnly(t *testing.T) {
+func TestRunLoginShouldKeepTheHostOfANamedContext(t *testing.T) {
+	server, _ := deviceServer(t, "APPROVED")
+	manager := NewAuthManager(t.TempDir())
+	if err := manager.AddContext(AuthContext{Name: "local", Host: "http://localhost:8080", AuthMethod: "token", Token: "local"}); err != nil {
+		t.Fatalf("AddContext returned error: %v", err)
+	}
+	if err := manager.AddContext(AuthContext{Name: "prod", Host: server.URL, Tenant: "production", AuthMethod: "token", Token: "expired"}); err != nil {
+		t.Fatalf("AddContext returned error: %v", err)
+	}
+
+	opts, _, _ := loginTestOptions("http://localhost:8080")
+	opts.hostIsSet = false
+	opts.contextName = "prod"
+	if err := runLogin(context.Background(), opts, manager, &bytes.Buffer{}); err != nil {
+		t.Fatalf("runLogin returned error: %v", err)
+	}
+	if prod, _ := manager.GetContext("prod"); prod.Host != server.URL || prod.Token != "the-api-token" || prod.Tenant != "production" {
+		t.Fatalf("expected 'prod' to be signed in to its own host, got %+v", prod)
+	}
+
+	opts.hostIsSet = true
+	err := runLogin(context.Background(), opts, manager, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "points at") {
+		t.Fatalf("expected an explicit host that contradicts the context to be refused, got: %v", err)
+	}
+}
+
+func TestLoginTargetNameShouldRejectTwoDifferentNames(t *testing.T) {
+	if name, err := loginTargetName([]string{"prod"}, "prod"); err != nil || name != "prod" {
+		t.Fatalf("expected the same name twice to be accepted, got %q, %v", name, err)
+	}
+	if _, err := loginTargetName([]string{"prod"}, "staging"); err == nil {
+		t.Fatal("expected a conflict between the argument and --context to be refused")
+	}
+}
+
+func TestSaveContextShouldKeepTheConfigPrivate(t *testing.T) {
+	dir := t.TempDir()
+	configFile := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(configFile, []byte("contexts: {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := NewAuthManagerForFile(configFile).SaveContext(AuthContext{Name: "prod", Host: "https://kestra.example.com", Token: "t"}, false); err != nil {
+		t.Fatalf("SaveContext returned error: %v", err)
+	}
+	info, err := os.Stat(configFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("expected the config holding a token to be 0600, got %v", info.Mode().Perm())
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Fatalf("expected no temporary file left behind, got %v", entries)
+	}
+}
+
+func TestRunLoginShouldReuseTheContextOfTheSameHostOnly(t *testing.T) {
 	server, _ := deviceServer(t, "APPROVED")
 	manager := NewAuthManager(t.TempDir())
 	if err := manager.AddContext(AuthContext{Name: "prod", Host: server.URL, Tenant: "production", AuthMethod: "token", Token: "expired", Headers: []string{"X-Proxy:abc"}}); err != nil {
@@ -174,7 +293,8 @@ func TestRunLoginShouldReuseTheDefaultContextOfTheSameHostOnly(t *testing.T) {
 	if prod, _ := manager.GetContext("prod"); prod.Host != server.URL {
 		t.Fatalf("signing in to another host must not overwrite the default context, got %+v", prod)
 	}
-	created, err := manager.GetContext("127.0.0.1")
+	parsed, _ := url.Parse(other.URL)
+	created, err := manager.GetContext("127.0.0.1-" + parsed.Port())
 	if err != nil {
 		t.Fatalf("expected a context named after the host: %v", err)
 	}

@@ -107,8 +107,41 @@ func (m *AuthManager) saveConfig(cfg authConfig) error {
 		return err
 	}
 
-	// Restrict file permissions since it stores credentials.
-	return os.WriteFile(m.configFile, data, 0o600)
+	// Write to a temporary file then rename, so a crash never leaves a half-written config holding credentials.
+	tmp, err := os.CreateTemp(filepath.Dir(m.configFile), filepath.Base(m.configFile)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), m.configFile)
+}
+
+// SaveContext adds or updates a context in a single write, making it the default when asked or when
+// no default exists, and returns the default context name after the write.
+func (m *AuthManager) SaveContext(ctx AuthContext, setDefault bool) (string, error) {
+	cfg, err := m.loadConfig()
+	if err != nil {
+		return "", err
+	}
+	if cfg.Contexts == nil {
+		cfg.Contexts = map[string]AuthContext{}
+	}
+	cfg.Contexts[ctx.Name] = ctx
+	if _, ok := cfg.Contexts[cfg.DefaultContext]; setDefault || !ok {
+		cfg.DefaultContext = ctx.Name
+	}
+	return cfg.DefaultContext, m.saveConfig(cfg)
 }
 
 // AddContext adds or updates a saved authentication context.
