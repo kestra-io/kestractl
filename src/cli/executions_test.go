@@ -1674,7 +1674,7 @@ func TestRunExecutionsRun_WaitFetchesTaskRunList(t *testing.T) {
 			_, _ = w.Write([]byte(`{"id":"exec-1","namespace":"my.ns","flowId":"my-flow","state":{"current":"SUCCESS"}}`))
 			return
 		}
-		_, _ = w.Write([]byte(`{"id":"exec-1","namespace":"my.ns","flowId":"my-flow","flowRevision":1,"originalId":"exec-1","state":{"current":"SUCCESS","histories":[]},"originalId":"exec-1","deleted":false,"metadata":{"originalCreatedDate":"2026-01-01T00:00:00Z"},"taskRunList":[{"id":"tr-1","executionId":"exec-1","namespace":"my.ns","flowId":"my-flow","taskId":"my-task","state":{"current":"SUCCESS","histories":[]}}]}`))
+		_, _ = w.Write([]byte(`{"id":"exec-1","namespace":"my.ns","flowId":"my-flow","flowRevision":1,"state":{"current":"SUCCESS","histories":[]},"originalId":"exec-1","deleted":false,"metadata":{"originalCreatedDate":"2026-01-01T00:00:00Z"},"taskRunList":[{"id":"tr-1","executionId":"exec-1","namespace":"my.ns","flowId":"my-flow","taskId":"my-task","state":{"current":"SUCCESS","histories":[]}}]}`))
 	}))
 	t.Cleanup(server.Close)
 
@@ -1847,33 +1847,50 @@ func TestRunExecutionsRun_WaitExitCodeByState(t *testing.T) {
 	}
 }
 
-func TestRunExecutionsReplayWithInputs_SendsInputsAsMultipart(t *testing.T) {
-	var gotType string
-	var gotForm map[string][]string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The compat transport may probe the server era first; only the replay matters.
-		if strings.Contains(r.URL.Path, "/actions/replay-with-inputs") || strings.HasSuffix(r.URL.Path, "/replay-with-inputs") {
-			gotType = r.Header.Get("Content-Type")
-			if err := r.ParseMultipartForm(1 << 20); err == nil {
-				gotForm = r.MultipartForm.Value
-			}
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":"new-exec","namespace":"ns","flowId":"f","flowRevision":1,"originalId":"exec-1","state":{"current":"CREATED","histories":[]}}`))
-	}))
-	t.Cleanup(server.Close)
+func TestRunExecutionsReplayWithInputs_AlwaysSendsMultipartBody(t *testing.T) {
+	const execID = "2TLGqHrXC9k8BczKJe5djX"
+	tests := []struct {
+		name   string
+		inputs map[string]any
+		want   map[string]string
+	}{
+		{"with inputs", map[string]any{"region": "us-east-1", "batch_size": "100"}, map[string]string{"region": "us-east-1", "batch_size": "100"}},
+		// The endpoint rejects a request with no body, so defaults must still get one.
+		{"without inputs", nil, map[string]string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotType string
+			var gotForm map[string][]string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/replay-with-inputs") {
+					gotType = r.Header.Get("Content-Type")
+					if err := r.ParseMultipartForm(1 << 20); err == nil {
+						gotForm = r.MultipartForm.Value
+					}
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"id":"new-exec","namespace":"ns","flowId":"f","flowRevision":1,"originalId":"` + execID + `","state":{"current":"CREATED","histories":[]}}`))
+			}))
+			t.Cleanup(server.Close)
 
-	var buf bytes.Buffer
-	inputs := map[string]any{"region": "us-east-1", "batch_size": "100"}
-	err := runExecutionsReplayWithInputs(newTestClient(t, server.URL), "exec-1", "", "", 0, inputs, newTableRenderer(&buf))
-	if err != nil {
-		t.Fatalf("runExecutionsReplayWithInputs error: %v", err)
-	}
-	if !strings.HasPrefix(gotType, "multipart/form-data") {
-		t.Errorf("expected multipart body, got Content-Type %q", gotType)
-	}
-	if gotForm["region"][0] != "us-east-1" || gotForm["batch_size"][0] != "100" {
-		t.Errorf("inputs not sent as multipart fields: %v", gotForm)
+			var buf bytes.Buffer
+			err := runExecutionsReplayWithInputs(newTestClient(t, server.URL), execID, "", "", 0, tt.inputs, newTableRenderer(&buf))
+			if err != nil {
+				t.Fatalf("runExecutionsReplayWithInputs error: %v", err)
+			}
+			if !strings.HasPrefix(gotType, "multipart/form-data") {
+				t.Fatalf("expected multipart body, got Content-Type %q", gotType)
+			}
+			if len(gotForm) != len(tt.want) {
+				t.Fatalf("expected fields %v, got %v", tt.want, gotForm)
+			}
+			for k, v := range tt.want {
+				if len(gotForm[k]) != 1 || gotForm[k][0] != v {
+					t.Errorf("field %q: expected %q, got %v", k, v, gotForm[k])
+				}
+			}
+		})
 	}
 }
 

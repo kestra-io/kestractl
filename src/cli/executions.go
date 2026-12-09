@@ -1786,20 +1786,27 @@ default.`,
 }
 
 func runExecutionsReplayWithInputs(client *Client, executionID, taskRunID, breakpoints string, revision int32, inputs map[string]any, renderer *Renderer) error {
-	req := client.API.ExecutionsAPI.ReplayExecutionWithinputs(client.Ctx, executionID, client.Tenant)
-	// The endpoint requires a multipart body; without FormData none is sent.
-	req = req.FormData(inputs)
+	// The generated ReplayExecutionWithinputs sends no body when there are no
+	// inputs, which the endpoint rejects. The hand-written method always sends a
+	// multipart body, even an empty one.
+	var taskRunPtr, breakpointsPtr *string
+	var revisionPtr *int
 	if taskRunID != "" {
-		req = req.TaskRunId(taskRunID)
+		taskRunPtr = &taskRunID
 	}
 	if breakpoints != "" {
-		req = req.Breakpoints(breakpoints)
+		breakpointsPtr = &breakpoints
 	}
 	if revision > 0 {
-		req = req.Revision(revision)
+		r := int(revision)
+		revisionPtr = &r
+	}
+	form := make(map[string]string, len(inputs))
+	for k, v := range inputs {
+		form[k] = fmt.Sprint(v)
 	}
 
-	exec, _, err := req.Execute()
+	exec, err := client.Kestra.Executions().ReplayExecutionWithInputs(client.Ctx, executionID, client.Tenant, taskRunPtr, revisionPtr, breakpointsPtr, form)
 	if err != nil {
 		return formatSDKError(err)
 	}
