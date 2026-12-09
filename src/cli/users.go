@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -837,15 +838,23 @@ func runUsersImpersonate(client *Client, id string, renderer *Renderer) error {
 			return formatErrorBody(body, fmt.Sprintf("status %d", resp.StatusCode))
 		}
 		if err := json.Unmarshal(body, &result); err != nil {
-			return fmt.Errorf("impersonation response had neither a JWT cookie nor a JSON body")
+			return formatErrorBody(body, "impersonation response had neither a JWT cookie nor a JSON body")
+		}
+		if _, ok := result["token"]; !ok {
+			return fmt.Errorf("impersonation response did not contain a token")
 		}
 	}
 
 	return renderer.Render(result, func(w *tabwriter.Writer) error {
 		fmt.Fprintln(w, "Impersonation token generated.")
 		fmt.Fprintln(w)
-		for k, v := range result {
-			fmt.Fprintf(w, "%s:\t%v\n", k, v)
+		keys := make([]string, 0, len(result))
+		for k := range result {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			fmt.Fprintf(w, "%s:\t%v\n", k, result[k])
 		}
 		return nil
 	})

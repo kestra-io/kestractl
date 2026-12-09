@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -498,12 +499,16 @@ func TestRunUsersImpersonate(t *testing.T) {
 }
 
 func TestRunUsersImpersonate_RedirectWithCookie(t *testing.T) {
-	uiHit := false
+	var uiHit atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/ui/" {
-			uiHit = true
+			uiHit.Store(true)
 			w.Header().Set("Content-Type", "text/html")
 			_, _ = w.Write([]byte("<html></html>"))
+			return
+		}
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/users/user-id-123/impersonate" {
+			http.Error(w, "unexpected request", http.StatusBadRequest)
 			return
 		}
 		http.SetCookie(w, &http.Cookie{Name: "JWT", Value: "jwt-from-cookie", MaxAge: 3600})
@@ -517,7 +522,7 @@ func TestRunUsersImpersonate_RedirectWithCookie(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runUsersImpersonate error: %v", err)
 	}
-	if uiHit {
+	if uiHit.Load() {
 		t.Error("redirect must not be followed")
 	}
 	if !strings.Contains(buf.String(), "jwt-from-cookie") {
