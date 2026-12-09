@@ -161,9 +161,17 @@ kestractl config add prod https://prod.kestra.io production --token PROD_TOKEN
 # List all contexts
 kestractl config show
 
-# Switch between contexts
+# Switch the default context
 kestractl config use prod
+
+# Use a context for one command, without changing the default
+kestractl flows list --context prod
+
+# Use a context for the whole shell session or CI job
+export KESTRACTL_CONTEXT=prod
 ```
+
+`--context` wins over `KESTRACTL_CONTEXT`, and both win over the default context. A name that is not saved fails with the list of saved contexts instead of falling back to the default. Explicit `--host`, `--tenant` and `--token` flags, and `KESTRACTL_HOST`-style variables, still override the values of the selected context.
 
 ### Environment Variables
 
@@ -183,7 +191,7 @@ Following the [12-factor app](https://12factor.net/config) methodology, configur
 
 1. **Command-line flags** (`--host`, `--token`, etc.) - Highest priority
 2. **Environment variables** (`KESTRACTL_HOST`, `KESTRACTL_TOKEN`, etc.)
-3. **Config file** (`~/.kestractl/config.yaml` or custom via `--config`)
+3. **Config file** (`~/.kestractl/config.yaml` or custom via `--config`), using the context named by `--context`, then `KESTRACTL_CONTEXT`, then `default_context`
 4. **Default values** - Lowest priority
 
 This allows you to:
