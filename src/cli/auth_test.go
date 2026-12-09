@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -101,5 +102,59 @@ func TestInitializeConfigLoadsHeadersFromDefaultContext(t *testing.T) {
 	}
 	if got := viper.GetStringSlice(FlagHeader); !reflect.DeepEqual(got, want) {
 		t.Fatalf("expected viper headers %v, got %v", want, got)
+	}
+}
+
+func TestAuthManagerKeepsConfigWithWrongTypes(t *testing.T) {
+	dir := t.TempDir()
+	manager := NewAuthManager(dir)
+	configFile := filepath.Join(dir, "config.yaml")
+	// Valid YAML, but headers is a map and not a list.
+	content := []byte(`contexts:
+  prod:
+    host: https://kestra.example.com
+    tenant: main
+    auth_method: token
+    token: secret
+  staging:
+    host: https://staging.example.com
+    tenant: main
+    headers:
+      X-Team: data
+default_context: prod
+`)
+	if err := os.WriteFile(configFile, content, 0o600); err != nil {
+		t.Fatalf("failed to write config: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		run  func() error
+	}{
+		{"AddContext", func() error {
+			return manager.AddContext(AuthContext{Name: "dev", Host: "https://dev.example.com", Tenant: "main"})
+		}},
+		{"SetDefaultContext", func() error { return manager.SetDefaultContext("staging") }},
+		{"DeleteContext", func() error { return manager.DeleteContext("staging") }},
+		{"ListContexts", func() error {
+			_, _, err := manager.ListContexts()
+			return err
+		}},
+		{"GetContext", func() error {
+			_, err := manager.GetContext("prod")
+			return err
+		}},
+	} {
+		if err := tc.run(); err == nil {
+			t.Errorf("%s: expected an error for a config that cannot be parsed", tc.name)
+		}
+	}
+
+	got, err := os.ReadFile(configFile)
+	if err != nil {
+		t.Fatalf("failed to read config: %v", err)
+	}
+	if string(got) != string(content) {
+		t.Fatalf("config file was changed:\n%s", got)
 	}
 }
