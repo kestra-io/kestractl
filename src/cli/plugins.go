@@ -469,6 +469,10 @@ func resolveVersion(version string) string {
 }
 
 func runPluginsInstall(out io.Writer, kestraVersion string, pluginsDir string, concurrency int, forceRedownload bool, license string, keepOnlyLastVersion bool, globalTimeout time.Duration, mavenRepositories []string, mavenUsername string, mavenPassword string, headers []string, explicitPlugins []pluginArtifact) error {
+	if concurrency < 1 {
+		return errors.New("--concurrency must be at least 1")
+	}
+
 	parsedHeaders, err := parseHeaders(headers)
 	if err != nil {
 		return fmt.Errorf("invalid --header value: %w", err)
@@ -550,6 +554,7 @@ func runPluginsInstall(out io.Writer, kestraVersion string, pluginsDir string, c
 	cancelledCount := 0
 	failed := 0
 	stoppedEarly := false
+	var onDisk []pluginArtifact
 
 	for r := range results {
 		label := fmt.Sprintf("%s:%s:%s", r.plugin.GroupID, r.plugin.ArtifactID, r.plugin.Version)
@@ -569,9 +574,11 @@ func runPluginsInstall(out io.Writer, kestraVersion string, pluginsDir string, c
 		} else if r.skipped {
 			fmt.Fprintf(out, lineFormat+" %s ... already up to date\n", r.index+1, len(plugins), label)
 			skippedCount++
+			onDisk = append(onDisk, r.plugin)
 		} else {
 			fmt.Fprintf(out, lineFormat+" %s ... done (%s)\n", r.index+1, len(plugins), label, humanize.Bytes(uint64(r.bytes)))
 			downloaded++
+			onDisk = append(onDisk, r.plugin)
 		}
 		outMu.Unlock()
 	}
@@ -590,7 +597,7 @@ func runPluginsInstall(out io.Writer, kestraVersion string, pluginsDir string, c
 	fmt.Fprintln(out, ".")
 
 	if keepOnlyLastVersion {
-		removed, pruneErr := pruneOldVersions(pluginsDir, plugins)
+		removed, pruneErr := pruneOldVersions(pluginsDir, onDisk)
 		if pruneErr != nil {
 			return pruneErr
 		}

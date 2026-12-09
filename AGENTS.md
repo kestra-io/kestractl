@@ -30,7 +30,7 @@ All source lives in `src/cli/`. Each resource domain has `<resource>.go` and `<r
 
 **Output:** `render.go` provides a `Renderer` that routes to table (`tabwriter`) or JSON based on `--output`. All commands support both. Table headers are UPPERCASE.
 
-**Auth contexts:** Stored in `~/.kestractl/config.yaml` (permissions `0o600`). `auth.go` manages read/write. Multiple named contexts supported; `config use <name>` switches the active one.
+**Auth contexts:** Stored in `~/.kestractl/config.yaml` (permissions `0o600`). `auth.go` manages read/write. Multiple named contexts are supported. `config use <name>` changes the default. `--context <name>` or `KESTRACTL_CONTEXT` picks one for a single command without writing the file. An unknown name is an error, never a fallback to the default.
 
 **Telemetry:** `telemetry.go` fires a PostHog event per command in `PersistentPreRunE`. It does not block execution. Disable with `KESTRACTL_TELEMETRY_DISABLED=true`.
 
