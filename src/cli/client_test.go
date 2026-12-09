@@ -561,6 +561,110 @@ func TestResolveConfigAuthPrecedence(t *testing.T) {
 	}
 }
 
+const twoContextConfig = `default_context: dev
+contexts:
+  dev:
+    host: http://dev.invalid
+    tenant: devtenant
+    token: dev-token
+  prod:
+    host: http://prod.invalid
+    tenant: prodtenant
+    token: prod-token
+`
+
+func TestResolveConfigSelectedContext(t *testing.T) {
+	type resolved struct {
+		host, tenant string
+		auth         resolvedAuth
+	}
+	dev := resolved{"http://dev.invalid", "devtenant", resolvedAuth{Method: authMethodToken, Token: "dev-token"}}
+	prod := resolved{"http://prod.invalid", "prodtenant", resolvedAuth{Method: authMethodToken, Token: "prod-token"}}
+
+	tests := []struct {
+		name     string
+		config   string
+		env      map[string]string
+		args     []string
+		want     resolved
+		errorHas string
+	}{
+		{name: "default context when nothing selects one", config: twoContextConfig, want: dev},
+		{name: "--context selects a saved context", config: twoContextConfig, args: []string{"--context", "prod"}, want: prod},
+		{name: "KESTRACTL_CONTEXT selects a saved context", config: twoContextConfig, env: map[string]string{"KESTRACTL_CONTEXT": "prod"}, want: prod},
+		{
+			name:   "--context beats KESTRACTL_CONTEXT",
+			config: twoContextConfig,
+			env:    map[string]string{"KESTRACTL_CONTEXT": "dev"},
+			args:   []string{"--context", "prod"},
+			want:   prod,
+		},
+		{
+			name:   "explicit flags beat the selected context",
+			config: twoContextConfig,
+			args:   []string{"--context", "prod", "--host", "http://flag.invalid", "--tenant", "flagtenant", "--token", "flag-token"},
+			want:   resolved{"http://flag.invalid", "flagtenant", resolvedAuth{Method: authMethodToken, Token: "flag-token"}},
+		},
+		{
+			name:   "KESTRACTL_HOST overrides the selected context's host",
+			config: twoContextConfig,
+			env:    map[string]string{"KESTRACTL_HOST": "http://env.invalid"},
+			args:   []string{"--context", "prod"},
+			want:   resolved{"http://env.invalid", "prodtenant", prod.auth},
+		},
+		{
+			name:     "unknown context is rejected, not replaced by the default",
+			config:   twoContextConfig,
+			args:     []string{"--context", "staging"},
+			errorHas: `context "staging" not found: saved contexts are dev, prod`,
+		},
+		{
+			name:     "a field path inside a context is not a context",
+			config:   twoContextConfig,
+			args:     []string{"--context", "dev.host"},
+			errorHas: `context "dev.host" not found`,
+		},
+		{
+			name:     "unknown context from the env var is rejected",
+			config:   twoContextConfig,
+			env:      map[string]string{"KESTRACTL_CONTEXT": "staging"},
+			errorHas: `context "staging" not found`,
+		},
+		{
+			name:     "unknown context with no saved contexts",
+			args:     []string{"--context", "prod"},
+			errorHas: "no contexts are saved",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+			path := writeAuthConfig(t, tt.config)
+			initConfigForTest(t, append([]string{"--config", path}, tt.args...)...)
+
+			host, tenant, auth, err := resolveConfig()
+			if tt.errorHas != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.errorHas) {
+					t.Fatalf("error = %v, want one containing %q", err, tt.errorHas)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got := (resolved{host, tenant, auth}); got != tt.want {
+				t.Fatalf("resolved = %+v, want %+v", got, tt.want)
+			}
+			if body, _ := os.ReadFile(path); string(body) != tt.config {
+				t.Fatalf("config file changed:\n%s", body)
+			}
+		})
+	}
+}
+
 // TestIsProblemDocument_StatusNumberForms covers both decoders: a plain
 // json.Unmarshal yields float64, while UseNumber (used by the KV paths to keep
 // integers above 2^53 exact) yields json.Number. Either must still be

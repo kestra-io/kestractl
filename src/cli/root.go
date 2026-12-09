@@ -33,6 +33,7 @@ const (
 	FlagConfig   = "config"
 	FlagVerbose  = "verbose"
 	FlagHeader   = "header"
+	FlagContext  = "context"
 )
 
 // AnnotationOffline can be set in a command's Annotations to indicate that it
@@ -126,6 +127,7 @@ Compatibility:
 	root.PersistentFlags().String(FlagConfig, "", "config file (default is $HOME/.kestractl/config.yaml)")
 	root.PersistentFlags().BoolP(FlagVerbose, "v", false, "print HTTP requests/responses to stderr; Authorization, cookie and other credential-bearing headers are masked, bodies are printed as-is")
 	root.PersistentFlags().StringArray(FlagHeader, nil, "Extra HTTP header to include in all requests (format: 'Key:Value', repeatable)")
+	root.PersistentFlags().String(FlagContext, "", "saved context to use for this command instead of the default one (env: KESTRACTL_CONTEXT)")
 
 	root.AddCommand(newVersionCommand())
 	root.AddCommand(newConfigCommand())
@@ -234,29 +236,29 @@ func initializeConfig(cmd *cobra.Command) error {
 		}
 	}
 
-	// 5. Read from the default context if config file was loaded
+	// 5. Read from the selected context if config file was loaded
 	// Map nested context values to top-level for Viper
 	if viper.ConfigFileUsed() != "" {
-		defaultContext := viper.GetString("default_context")
-		if defaultContext != "" {
+		selectedContext := selectedContextName()
+		if selectedContext != "" {
 			// Set defaults from the context (lowest priority)
 			if !viper.IsSet(FlagHost) {
-				viper.SetDefault(FlagHost, viper.GetString("contexts."+defaultContext+".host"))
+				viper.SetDefault(FlagHost, viper.GetString("contexts."+selectedContext+".host"))
 			}
 			if !viper.IsSet(FlagTenant) {
-				viper.SetDefault(FlagTenant, viper.GetString("contexts."+defaultContext+".tenant"))
+				viper.SetDefault(FlagTenant, viper.GetString("contexts."+selectedContext+".tenant"))
 			}
 			if !viper.IsSet(FlagToken) {
-				viper.SetDefault(FlagToken, viper.GetString("contexts."+defaultContext+".token"))
+				viper.SetDefault(FlagToken, viper.GetString("contexts."+selectedContext+".token"))
 			}
 			if !viper.IsSet(FlagUsername) {
-				viper.SetDefault(FlagUsername, viper.GetString("contexts."+defaultContext+".username"))
+				viper.SetDefault(FlagUsername, viper.GetString("contexts."+selectedContext+".username"))
 			}
 			if !viper.IsSet(FlagPassword) {
-				viper.SetDefault(FlagPassword, viper.GetString("contexts."+defaultContext+".password"))
+				viper.SetDefault(FlagPassword, viper.GetString("contexts."+selectedContext+".password"))
 			}
 			if !viper.IsSet(FlagHeader) {
-				viper.SetDefault(FlagHeader, viper.GetStringSlice("contexts."+defaultContext+".headers"))
+				viper.SetDefault(FlagHeader, viper.GetStringSlice("contexts."+selectedContext+".headers"))
 			}
 		}
 	}
