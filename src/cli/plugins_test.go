@@ -538,6 +538,70 @@ func TestRunPluginsInstall_KeepOnlyLastVersion_RemovesOldVersions(t *testing.T) 
 	}
 }
 
+func TestRunPluginsInstall_KeepOnlyLastVersion_KeepsOldVersionWhenDownloadFails(t *testing.T) {
+	mavenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "plugin-docker") {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, ".sha1") {
+			fmt.Fprint(w, "fb467bb25be45fcf0c84c03ce5801abd5a28c1fd")
+			return
+		}
+		fmt.Fprint(w, mockJARBody)
+	}))
+	t.Cleanup(mavenServer.Close)
+	origMaven := pluginsMavenRepositories
+	pluginsMavenRepositories = []string{mavenServer.URL}
+	t.Cleanup(func() { pluginsMavenRepositories = origMaven })
+
+	tmpDir := t.TempDir()
+	oldKafka := "io_kestra_plugin__plugin-kafka__1_5_0.jar"
+	oldDocker := "io_kestra_plugin__plugin-docker__1_3_0.jar"
+	for _, name := range []string{oldKafka, oldDocker} {
+		if err := os.WriteFile(filepath.Join(tmpDir, name), []byte(mockJARBody), 0o644); err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+	}
+
+	plugins := []pluginArtifact{
+		{GroupID: "io.kestra.plugin", ArtifactID: "plugin-kafka", Version: "1.6.0"},
+		{GroupID: "io.kestra.plugin", ArtifactID: "plugin-docker", Version: "1.4.0"},
+	}
+	var out bytes.Buffer
+	err := runPluginsInstall(&out, "", tmpDir, 1, false, "", true, 5*time.Minute, nil, "", "", nil, plugins)
+	if err == nil {
+		t.Fatal("expected an error because plugin-docker failed to download")
+	}
+
+	if _, statErr := os.Stat(filepath.Join(tmpDir, oldKafka)); !os.IsNotExist(statErr) {
+		t.Errorf("expected old version %s to be removed after plugin-kafka 1.6.0 downloaded", oldKafka)
+	}
+	if _, statErr := os.Stat(filepath.Join(tmpDir, oldDocker)); statErr != nil {
+		t.Errorf("expected old version %s to stay because plugin-docker 1.4.0 failed to download: %v", oldDocker, statErr)
+	}
+}
+
+func TestRunPluginsInstall_RejectsConcurrencyBelowOne(t *testing.T) {
+	tmpDir := t.TempDir()
+	oldName := "io_kestra_plugin__plugin-kafka__1_5_0.jar"
+	if err := os.WriteFile(filepath.Join(tmpDir, oldName), []byte(mockJARBody), 0o644); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+
+	plugins := []pluginArtifact{{GroupID: "io.kestra.plugin", ArtifactID: "plugin-kafka", Version: "1.6.0"}}
+	for _, concurrency := range []int{0, -1} {
+		var out bytes.Buffer
+		err := runPluginsInstall(&out, "", tmpDir, concurrency, false, "", true, 5*time.Minute, nil, "", "", nil, plugins)
+		if err == nil || !strings.Contains(err.Error(), "--concurrency must be at least 1") {
+			t.Errorf("concurrency %d: expected a --concurrency error, got %v", concurrency, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(tmpDir, oldName)); err != nil {
+		t.Errorf("expected old version %s to stay: %v", oldName, err)
+	}
+}
+
 func TestRunPluginsInstall_KeepOnlyLastVersionFalse_LeavesOldVersions(t *testing.T) {
 	newMockServers(t, http.StatusOK, singlePluginPayload)
 
