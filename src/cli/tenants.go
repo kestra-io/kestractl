@@ -84,14 +84,14 @@ func runTenantsList(client *Client, page, size int32, sort []string, renderer *R
 	}
 
 	return renderer.Render(results, func(w *tabwriter.Writer) error {
-		fmt.Fprintln(w, "ID\tNAME\tCONCURRENCY LIMIT\tQUOTAS")
+		fmt.Fprintln(w, "ID\tNAME\tTYPE\tCONCURRENCY LIMIT\tQUOTAS")
 		for _, tenant := range results {
 			concurrencyLimit := ""
 			if c, ok := tenant.GetConcurrencyOk(); ok {
 				concurrencyLimit = fmt.Sprintf("%d (%s)", c.GetLimit(), c.GetBehavior())
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%d\n",
-				tenant.GetId(), tenant.GetName(), concurrencyLimit, len(tenant.GetQuotas()))
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d\n",
+				tenant.GetId(), tenant.GetName(), tenant.GetType(), concurrencyLimit, len(tenant.GetQuotas()))
 		}
 		fmt.Fprintf(w, "\nTotal tenants: %d\n", resp.Total)
 		return nil
@@ -138,6 +138,7 @@ func newTenantsCreateCommand() *cobra.Command {
 		concurrencyLimit    int32
 		concurrencyBehavior string
 		quotaSpecs          []string
+		tenantType          string
 	)
 
 	cmd := &cobra.Command{
@@ -146,6 +147,7 @@ func newTenantsCreateCommand() *cobra.Command {
 		Example: `  kestractl tenants create my-tenant
   kestractl tenants create my-tenant --name "My Tenant"
   kestractl tenants create my-tenant --concurrency-limit 10 --concurrency-behavior QUEUE
+  kestractl tenants create my-tenant --type INFRASTRUCTURE
   kestractl tenants create my-tenant --quota duration=PT1H,limit=100,behavior=FAIL
   kestractl tenants create my-tenant --output json`,
 		Args: cobra.ExactArgs(1),
@@ -168,18 +170,19 @@ func newTenantsCreateCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runTenantsCreate(client, args[0], name, concurrency, quotas, renderer)
+			return runTenantsCreate(client, args[0], name, tenantType, concurrency, quotas, renderer)
 		},
 	}
 
 	cmd.Flags().StringVar(&name, "name", "", "Tenant display name (defaults to the tenant ID)")
+	cmd.Flags().StringVar(&tenantType, "type", "DEFAULT", "Tenant type (DEFAULT or INFRASTRUCTURE)")
 	addConcurrencyFlags(cmd, &concurrencyLimit, &concurrencyBehavior)
 	addQuotaFlag(cmd, &quotaSpecs, "Execution quota as duration=<ISO-8601>,limit=<n>,behavior=<FAIL|CANCEL> (repeatable)")
 
 	return cmd
 }
 
-func runTenantsCreate(client *Client, id, name string, concurrency *kestra.Concurrency, quotas []kestra.Quota, renderer *Renderer) error {
+func runTenantsCreate(client *Client, id, name, tenantType string, concurrency *kestra.Concurrency, quotas []kestra.Quota, renderer *Renderer) error {
 	if concurrency != nil || quotas != nil {
 		if err := requireKestra2(client, "setting concurrency limits and quotas"); err != nil {
 			return err
@@ -188,8 +191,16 @@ func runTenantsCreate(client *Client, id, name string, concurrency *kestra.Concu
 	if name == "" {
 		name = id
 	}
+	if tenantType == "" {
+		tenantType = string(kestra.TENANTTYPE_DEFAULT)
+	}
+	parsedType, err := parseTenantType(tenantType)
+	if err != nil {
+		return err
+	}
 
 	tenant := kestra.NewTenant(id, name, false)
+	tenant.SetType(parsedType)
 	if concurrency != nil {
 		tenant.SetConcurrency(*concurrency)
 	}
@@ -214,6 +225,7 @@ func newTenantsUpdateCommand() *cobra.Command {
 		concurrencyLimit    int32
 		concurrencyBehavior string
 		quotaSpecs          []string
+		tenantType          string
 	)
 
 	cmd := &cobra.Command{
@@ -251,20 +263,28 @@ previously set on the tenant.`,
 			if err != nil {
 				return err
 			}
-			return runTenantsUpdate(client, args[0], name, cmd.Flags().Changed("name"), concurrency, quotas, renderer)
+			return runTenantsUpdate(client, args[0], name, cmd.Flags().Changed("name"), tenantType, cmd.Flags().Changed("type"), concurrency, quotas, renderer)
 		},
 	}
 
 	cmd.Flags().StringVar(&name, "name", "", "New tenant display name")
+	cmd.Flags().StringVar(&tenantType, "type", "", "New tenant type (DEFAULT or INFRASTRUCTURE); unchanged when omitted")
 	addConcurrencyFlags(cmd, &concurrencyLimit, &concurrencyBehavior)
 	addQuotaFlag(cmd, &quotaSpecs, "Execution quota as duration=<ISO-8601>,limit=<n>,behavior=<FAIL|CANCEL> (repeatable); replaces existing quotas")
 
 	return cmd
 }
 
-func runTenantsUpdate(client *Client, id, name string, nameSet bool, concurrency *kestra.Concurrency, quotas []kestra.Quota, renderer *Renderer) error {
+func runTenantsUpdate(client *Client, id, name string, nameSet bool, tenantType string, typeSet bool, concurrency *kestra.Concurrency, quotas []kestra.Quota, renderer *Renderer) error {
 	if concurrency != nil || quotas != nil {
 		if err := requireKestra2(client, "setting concurrency limits and quotas"); err != nil {
+			return err
+		}
+	}
+	var parsedType kestra.TenantType
+	if typeSet {
+		var err error
+		if parsedType, err = parseTenantType(tenantType); err != nil {
 			return err
 		}
 	}
@@ -280,6 +300,12 @@ func runTenantsUpdate(client *Client, id, name string, nameSet bool, concurrency
 
 	if nameSet {
 		tenant.Name = name
+	}
+	if typeSet {
+		tenant.SetType(parsedType)
+		// The SDK's Tenant.UnmarshalJSON forgets to strip "type" from
+		// AdditionalProperties, and marshaling lets it override the field.
+		delete(tenant.AdditionalProperties, "type")
 	}
 	if concurrency != nil {
 		tenant.SetConcurrency(*concurrency)
@@ -353,6 +379,9 @@ func renderTenant(renderer *Renderer, tenant *kestra.Tenant, footer string) erro
 		"name":    tenant.GetName(),
 		"deleted": tenant.GetDeleted(),
 	}
+	if t, ok := tenant.GetTypeOk(); ok {
+		result["type"] = *t
+	}
 	if c, ok := tenant.GetConcurrencyOk(); ok {
 		result["concurrency"] = c
 	}
@@ -363,6 +392,9 @@ func renderTenant(renderer *Renderer, tenant *kestra.Tenant, footer string) erro
 	return renderer.Render(result, func(w *tabwriter.Writer) error {
 		fmt.Fprintf(w, "ID\t%s\n", tenant.GetId())
 		fmt.Fprintf(w, "NAME\t%s\n", tenant.GetName())
+		if t, ok := tenant.GetTypeOk(); ok {
+			fmt.Fprintf(w, "TYPE\t%s\n", *t)
+		}
 		fmt.Fprintf(w, "DELETED\t%v\n", tenant.GetDeleted())
 		writeConcurrencyAndQuotas(w, tenant.Concurrency, tenant.GetQuotas())
 		if footer != "" {
@@ -458,4 +490,13 @@ func parseQuotaFlags(specs []string) ([]kestra.Quota, error) {
 	}
 
 	return quotas, nil
+}
+
+// parseTenantType validates a --type value (case-insensitive).
+func parseTenantType(v string) (kestra.TenantType, error) {
+	t := kestra.TenantType(strings.ToUpper(v))
+	if t != kestra.TENANTTYPE_DEFAULT && t != kestra.TENANTTYPE_INFRASTRUCTURE {
+		return "", fmt.Errorf("invalid --type %q: expected DEFAULT or INFRASTRUCTURE", v)
+	}
+	return t, nil
 }

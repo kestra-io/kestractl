@@ -326,7 +326,7 @@ func TestGuardedCommands_RefuseKestra2FeaturesOn13(t *testing.T) {
 
 	tests := map[string]func(*Client) error{
 		"tenants create --concurrency-limit": func(c *Client) error {
-			return runTenantsCreate(c, "t", "t", concurrency, nil, newTableRenderer(io.Discard))
+			return runTenantsCreate(c, "t", "t", "", concurrency, nil, newTableRenderer(io.Discard))
 		},
 		"namespaces create --concurrency-limit": func(c *Client) error {
 			return runNamespacesCreate(c, "ns", "", nil, concurrency, nil, newTableRenderer(io.Discard))

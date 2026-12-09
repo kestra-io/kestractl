@@ -339,7 +339,7 @@ func TestRunTenantsCreate_SendsConcurrencyAndQuotas(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	err = runTenantsCreate(newTestClient(t, server.URL), "my-tenant", "", concurrency, quotas, newTableRenderer(&buf))
+	err = runTenantsCreate(newTestClient(t, server.URL), "my-tenant", "", "", concurrency, quotas, newTableRenderer(&buf))
 	if err != nil {
 		t.Fatalf("runTenantsCreate error: %v", err)
 	}
@@ -372,7 +372,7 @@ func TestRunTenantsUpdate_PreservesUnsetFields(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	var buf bytes.Buffer
-	err := runTenantsUpdate(newTestClient(t, server.URL), "my-tenant", "Renamed", true, nil, nil, newTableRenderer(&buf))
+	err := runTenantsUpdate(newTestClient(t, server.URL), "my-tenant", "Renamed", true, "", false, nil, nil, newTableRenderer(&buf))
 	if err != nil {
 		t.Fatalf("runTenantsUpdate error: %v", err)
 	}
@@ -410,7 +410,7 @@ func TestRunTenantsUpdate_ReplacesQuotas(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	err = runTenantsUpdate(newTestClient(t, server.URL), "my-tenant", "", false, nil, quotas, newTableRenderer(&buf))
+	err = runTenantsUpdate(newTestClient(t, server.URL), "my-tenant", "", false, "", false, nil, quotas, newTableRenderer(&buf))
 	if err != nil {
 		t.Fatalf("runTenantsUpdate error: %v", err)
 	}
@@ -459,5 +459,55 @@ func TestRunTenantsDelete_Cancelled(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "Cancelled") {
 		t.Fatalf("expected cancellation output, got:\n%s", buf.String())
+	}
+}
+
+func TestRunTenantsCreate_SendsType(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{{"", "DEFAULT"}, {"infrastructure", "INFRASTRUCTURE"}} {
+		var gotBody map[string]interface{}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(tenantWithLimitsJSON))
+		}))
+		var buf bytes.Buffer
+		err := runTenantsCreate(newTestClient(t, server.URL), "my-tenant", "", tc.in, nil, nil, newTableRenderer(&buf))
+		server.Close()
+		if err != nil {
+			t.Fatalf("create error: %v", err)
+		}
+		if gotBody["type"] != tc.want {
+			t.Fatalf("type %q: expected %s, got %v", tc.in, tc.want, gotBody["type"])
+		}
+	}
+}
+
+func TestRunTenantsUpdate_Type(t *testing.T) {
+	var gotBody map[string]interface{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPut {
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		}
+		_, _ = w.Write([]byte(`{"id":"my-tenant","name":"My","type":"INFRASTRUCTURE","deleted":false}`))
+	}))
+	t.Cleanup(server.Close)
+	var buf bytes.Buffer
+	c := newTestClient(t, server.URL)
+
+	if err := runTenantsUpdate(c, "my-tenant", "", false, "", false, nil, nil, newTableRenderer(&buf)); err != nil {
+		t.Fatal(err)
+	}
+	if gotBody["type"] != "INFRASTRUCTURE" {
+		t.Fatalf("type should be preserved when omitted, got %v", gotBody["type"])
+	}
+	if err := runTenantsUpdate(c, "my-tenant", "", false, "default", true, nil, nil, newTableRenderer(&buf)); err != nil {
+		t.Fatal(err)
+	}
+	if gotBody["type"] != "DEFAULT" {
+		t.Fatalf("expected DEFAULT, got %v", gotBody["type"])
+	}
+	if err := runTenantsUpdate(c, "my-tenant", "", false, "bogus", true, nil, nil, newTableRenderer(&buf)); err == nil {
+		t.Fatal("expected error for invalid type")
 	}
 }
