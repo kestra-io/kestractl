@@ -2,8 +2,11 @@ package cli
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"text/tabwriter"
@@ -802,16 +805,46 @@ to perform actions on behalf of the specified user. Requires superadmin access.`
 	return cmd
 }
 
+// runUsersImpersonate calls POST /api/v1/users/{id}/impersonate. Kestra EE 2.x
+// answers 303 See Other with the token only in a JWT Set-Cookie header, so the
+// redirect must not be followed (issue #212). A JSON body (older servers) is
+// still accepted.
 func runUsersImpersonate(client *Client, id string, renderer *Renderer) error {
-	resp, err := client.Kestra.Users().Impersonate(client.Ctx, id)
+	base := client.API.GetConfig().HTTPClient
+	if base == nil {
+		base = http.DefaultClient
+	}
+	noRedirect := *base
+	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	resp, body, err := client.doRawResponse(&noRedirect, http.MethodPost,
+		"/api/v1/users/"+url.PathEscape(id)+"/impersonate", nil, "")
 	if err != nil {
-		return formatSDKError(err)
+		return err
 	}
 
-	return renderer.Render(resp, func(w *tabwriter.Writer) error {
+	var result map[string]any
+	for _, ck := range resp.Cookies() {
+		if ck.Name == "JWT" && ck.Value != "" {
+			result = map[string]any{"token": ck.Value}
+			if ck.MaxAge > 0 {
+				result["expiresIn"] = ck.MaxAge
+			}
+		}
+	}
+	if result == nil {
+		if resp.StatusCode >= 300 {
+			return formatErrorBody(body, fmt.Sprintf("status %d", resp.StatusCode))
+		}
+		if err := json.Unmarshal(body, &result); err != nil {
+			return fmt.Errorf("impersonation response had neither a JWT cookie nor a JSON body")
+		}
+	}
+
+	return renderer.Render(result, func(w *tabwriter.Writer) error {
 		fmt.Fprintln(w, "Impersonation token generated.")
 		fmt.Fprintln(w)
-		for k, v := range resp {
+		for k, v := range result {
 			fmt.Fprintf(w, "%s:\t%v\n", k, v)
 		}
 		return nil

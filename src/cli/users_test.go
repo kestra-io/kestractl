@@ -497,6 +497,34 @@ func TestRunUsersImpersonate(t *testing.T) {
 	}
 }
 
+func TestRunUsersImpersonate_RedirectWithCookie(t *testing.T) {
+	uiHit := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/ui/" {
+			uiHit = true
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("<html></html>"))
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: "JWT", Value: "jwt-from-cookie", MaxAge: 3600})
+		w.Header().Set("Location", "/ui/")
+		w.WriteHeader(http.StatusSeeOther)
+	}))
+	t.Cleanup(server.Close)
+
+	var buf bytes.Buffer
+	err := runUsersImpersonate(newTestClient(t, server.URL), "user-id-123", newTableRenderer(&buf))
+	if err != nil {
+		t.Fatalf("runUsersImpersonate error: %v", err)
+	}
+	if uiHit {
+		t.Error("redirect must not be followed")
+	}
+	if !strings.Contains(buf.String(), "jwt-from-cookie") {
+		t.Errorf("expected token from cookie, got:\n%s", buf.String())
+	}
+}
+
 func TestUsersRevokeRefreshTokenCommand_NoArgs(t *testing.T) {
 	origOutput := globalFlags.Output
 	globalFlags.Output = "table"
