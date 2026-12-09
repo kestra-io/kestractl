@@ -175,7 +175,7 @@ func newTenantsCreateCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&name, "name", "", "Tenant display name (defaults to the tenant ID)")
-	cmd.Flags().StringVar(&tenantType, "type", "DEFAULT", "Tenant type (DEFAULT or INFRASTRUCTURE)")
+	cmd.Flags().StringVar(&tenantType, "type", "", "Tenant type (DEFAULT or INFRASTRUCTURE, default DEFAULT)")
 	addConcurrencyFlags(cmd, &concurrencyLimit, &concurrencyBehavior)
 	addQuotaFlag(cmd, &quotaSpecs, "Execution quota as duration=<ISO-8601>,limit=<n>,behavior=<FAIL|CANCEL> (repeatable)")
 
@@ -191,16 +191,19 @@ func runTenantsCreate(client *Client, id, name, tenantType string, concurrency *
 	if name == "" {
 		name = id
 	}
-	if tenantType == "" {
-		tenantType = string(kestra.TENANTTYPE_DEFAULT)
-	}
-	parsedType, err := parseTenantType(tenantType)
-	if err != nil {
-		return err
-	}
 
+	// NewTenant already defaults the type to DEFAULT.
 	tenant := kestra.NewTenant(id, name, false)
-	tenant.SetType(parsedType)
+	if tenantType != "" {
+		if err := requireKestra2(client, "setting the tenant type"); err != nil {
+			return err
+		}
+		parsedType, err := parseTenantType(tenantType)
+		if err != nil {
+			return err
+		}
+		tenant.SetType(parsedType)
+	}
 	if concurrency != nil {
 		tenant.SetConcurrency(*concurrency)
 	}
@@ -240,6 +243,7 @@ applied on top before saving.
 --quota sets the full list of execution quotas, replacing any quotas
 previously set on the tenant.`,
 		Example: `  kestractl tenants update my-tenant --name "Renamed Tenant"
+  kestractl tenants update my-tenant --type INFRASTRUCTURE
   kestractl tenants update my-tenant --concurrency-limit 20 --concurrency-behavior FAIL
   kestractl tenants update my-tenant --quota duration=PT1H,limit=100,behavior=FAIL --quota duration=P1D,limit=1000,behavior=CANCEL
   kestractl tenants update my-tenant --output json`,
@@ -283,6 +287,9 @@ func runTenantsUpdate(client *Client, id, name string, nameSet bool, tenantType 
 	}
 	var parsedType kestra.TenantType
 	if typeSet {
+		if err := requireKestra2(client, "setting the tenant type"); err != nil {
+			return err
+		}
 		var err error
 		if parsedType, err = parseTenantType(tenantType); err != nil {
 			return err

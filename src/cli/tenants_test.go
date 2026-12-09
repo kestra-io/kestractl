@@ -266,7 +266,7 @@ func TestParseQuotaFlags_InvalidBehavior(t *testing.T) {
 	}
 }
 
-const tenantWithLimitsJSON = `{"id":"my-tenant","name":"My Tenant","deleted":false,"concurrency":{"limit":10,"behavior":"QUEUE"},"quotas":[{"duration":"PT1H","limit":100,"behavior":"FAIL"}]}`
+const tenantWithLimitsJSON = `{"id":"my-tenant","name":"My Tenant","deleted":false,"type":"INFRASTRUCTURE","concurrency":{"limit":10,"behavior":"QUEUE"},"quotas":[{"duration":"PT1H","limit":100,"behavior":"FAIL"}]}`
 
 func TestRunTenantsList(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -282,6 +282,9 @@ func TestRunTenantsList(t *testing.T) {
 	err := runTenantsList(newTestClient(t, server.URL), 1, 100, nil, newTableRenderer(&buf))
 	if err != nil {
 		t.Fatalf("runTenantsList error: %v", err)
+	}
+	if !strings.Contains(buf.String(), "TYPE") || !strings.Contains(buf.String(), "INFRASTRUCTURE") {
+		t.Fatalf("expected type column, got:\n%s", buf.String())
 	}
 	if !strings.Contains(buf.String(), "my-tenant") || !strings.Contains(buf.String(), "Total tenants: 1") {
 		t.Fatalf("unexpected output:\n%s", buf.String())
@@ -304,6 +307,9 @@ func TestRunTenantsGet_RendersConcurrencyAndQuotas(t *testing.T) {
 		t.Fatalf("runTenantsGet error: %v", err)
 	}
 	output := buf.String()
+	if !strings.Contains(output, "TYPE") || !strings.Contains(output, "INFRASTRUCTURE") {
+		t.Fatalf("expected type in output, got:\n%s", output)
+	}
 	if !strings.Contains(output, "limit=10 behavior=QUEUE") {
 		t.Fatalf("expected concurrency in output, got:\n%s", output)
 	}
@@ -466,6 +472,11 @@ func TestRunTenantsCreate_SendsType(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{{"", "DEFAULT"}, {"infrastructure", "INFRASTRUCTURE"}} {
 		var gotBody map[string]interface{}
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/v1/configs" {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"version":"2.0.0"}`))
+				return
+			}
 			_ = json.NewDecoder(r.Body).Decode(&gotBody)
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(tenantWithLimitsJSON))
@@ -486,6 +497,10 @@ func TestRunTenantsUpdate_Type(t *testing.T) {
 	var gotBody map[string]interface{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api/v1/configs" {
+			_, _ = w.Write([]byte(`{"version":"2.0.0"}`))
+			return
+		}
 		if r.Method == http.MethodPut {
 			_ = json.NewDecoder(r.Body).Decode(&gotBody)
 		}
