@@ -87,11 +87,7 @@ func (m *AuthManager) loadConfig() (authConfig, error) {
 	}
 
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
-		// Return empty config if the file is invalid
-		return authConfig{
-			Contexts:       map[string]AuthContext{},
-			DefaultContext: "",
-		}, nil
+		return authConfig{}, fmt.Errorf("cannot parse %s: %w", m.configFile, err)
 	}
 
 	if cfg.Contexts == nil {
