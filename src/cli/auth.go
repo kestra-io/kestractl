@@ -108,7 +108,11 @@ func (m *AuthManager) saveConfig(cfg authConfig) error {
 	}
 
 	// Write to a temporary file then rename, so a crash never leaves a half-written config holding credentials.
-	tmp, err := os.CreateTemp(filepath.Dir(m.configFile), filepath.Base(m.configFile)+".*.tmp")
+	path := m.configFile
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
 	if err != nil {
 		return err
 	}
@@ -124,7 +128,7 @@ func (m *AuthManager) saveConfig(cfg authConfig) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), m.configFile)
+	return os.Rename(tmp.Name(), path)
 }
 
 // SaveContext adds or updates a context in a single write, making it the default when asked or when

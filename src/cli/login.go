@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"text/tabwriter"
 	"time"
 	"unicode"
 
@@ -28,9 +29,12 @@ const (
 	deviceAuthorizationsPath = "/api/v1/device-authorizations"
 	maxClientNameLength      = 63
 	defaultLoginLifetime     = 10 * time.Minute
+	maxPollInterval          = time.Minute
 )
 
 const notOfferedMessage = "this Kestra instance does not offer the sign-in from a terminal: it needs Kestra Enterprise Edition with kestra.security.device-authorization.enabled set to true. Create an API token in the UI and run 'kestractl config add' with --token instead"
+
+const unauthorizedMessage = "the sign-in request was refused with status 401. If a proxy in front of Kestra asks for credentials, pass them with --header. Otherwise " + notOfferedMessage
 
 type loginOptions struct {
 	host        string
@@ -44,7 +48,6 @@ type loginOptions struct {
 	wait        func(context.Context, time.Duration) error
 	httpClient  *http.Client
 	now         func() time.Time
-	json        bool
 }
 
 type deviceAuthorization struct {
@@ -77,8 +80,10 @@ code in the browser and approve, and the API token created for kestractl is
 saved in the context. The token is never displayed.
 
 The context is the one given as argument or with --context, signed in to its
-own host. Without one, a saved context that points at the same host, the
-default one first, otherwise a new context named after the host and port.
+own host. Without one, a saved context that points at the same host, and at the
+same tenant when --tenant is given, the default one first, otherwise a new
+context named after the host, the port and the tenant. The token a refresh
+replaces stays valid until it is revoked in the UI.
 
 Requires Kestra Enterprise Edition with
 kestra.security.device-authorization.enabled set to true.`,
@@ -86,9 +91,11 @@ kestra.security.device-authorization.enabled set to true.`,
   kestractl login prod --host https://kestra.example.com --tenant production --default`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := validateOutputFormat(); err != nil {
+			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
+			if err != nil {
 				return err
 			}
+			renderer.WithErrWriter(cmd.ErrOrStderr())
 			contextName, err := loginTargetName(args, viper.GetString(FlagContext))
 			if err != nil {
 				return err
@@ -99,7 +106,6 @@ kestra.security.device-authorization.enabled set to true.`,
 				contextName: contextName,
 				clientName:  clientName,
 				setDefault:  setDefault,
-				json:        OutputJSON == globalFlags.Output,
 			}
 			// The default context fills unset flags, and its tenant and headers belong to its own host only.
 			if isSetByFlagOrEnv(cmd, FlagTenant) {
@@ -114,7 +120,7 @@ kestra.security.device-authorization.enabled set to true.`,
 
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 			defer stop()
-			return runLogin(ctx, opts, NewAuthManagerForFile(resolveConfigFile(cmd)), cmd.OutOrStdout())
+			return runLogin(ctx, opts, NewAuthManagerForFile(resolveConfigFile(cmd)), renderer)
 		},
 	}
 
@@ -125,10 +131,10 @@ kestra.security.device-authorization.enabled set to true.`,
 	return cmd
 }
 
-func runLogin(ctx context.Context, opts loginOptions, manager *AuthManager, out io.Writer) error {
-	progress := out
-	if opts.json {
-		progress = os.Stderr
+func runLogin(ctx context.Context, opts loginOptions, manager *AuthManager, renderer *Renderer) error {
+	progress := renderer.Writer()
+	if renderer.IsJSON() {
+		progress = renderer.ErrWriter()
 	}
 	if opts.wait == nil {
 		opts.wait = sleepContext
@@ -169,8 +175,14 @@ func runLogin(ctx context.Context, opts loginOptions, manager *AuthManager, out 
 	var started deviceAuthorization
 	err = postDeviceAuthorization(ctx, &client, host+deviceAuthorizationsPath, headers, map[string]string{"clientName": truncate(opts.clientName, maxClientNameLength)}, &started)
 	var status *deviceStatusError
-	if errors.As(err, &status) && (http.StatusNotFound == status.code || http.StatusUnauthorized == status.code) {
+	if errors.As(err, &status) && http.StatusNotFound == status.code {
 		return errors.New(notOfferedMessage)
+	}
+	if errors.As(err, &status) && http.StatusUnauthorized == status.code {
+		return errors.New(unauthorizedMessage)
+	}
+	if err != nil && strings.Contains(err.Error(), "'kestra.url'") {
+		return fmt.Errorf("%w. The Kestra administrator has to set kestra.url: the sign-in needs it to build the link to approve", err)
 	}
 	if err != nil {
 		return err
@@ -183,8 +195,13 @@ func runLogin(ctx context.Context, opts loginOptions, manager *AuthManager, out 
 		return errors.New("the server returned no page to approve the sign-in on")
 	}
 
+	sameOrigin := sameOrigin(verificationURL, host)
+	if !sameOrigin {
+		fmt.Fprintf(progress, "Warning: the page to approve is not on %s. Check that %s is your Kestra before you sign in there.\n", host, printable(verificationURL))
+	}
+
 	fmt.Fprintf(progress, "Your code: %s\n", printable(started.UserCode))
-	if opts.openBrowser != nil && isWebURL(verificationURL) && opts.openBrowser(verificationURL) == nil {
+	if sameOrigin && opts.openBrowser != nil && opts.openBrowser(verificationURL) == nil {
 		fmt.Fprintf(progress, "Opened %s\n", printable(verificationURL))
 	} else {
 		fmt.Fprintf(progress, "Open %s\n", printable(verificationURL))
@@ -197,7 +214,7 @@ func runLogin(ctx context.Context, opts loginOptions, manager *AuthManager, out 
 		lifetime = defaultLoginLifetime
 	}
 	deadline := opts.now().Add(lifetime)
-	interval := time.Duration(max(started.Interval, 1)) * time.Second
+	interval := time.Duration(min(max(started.Interval, 1), int64(maxPollInterval/time.Second))) * time.Second
 	var lastErr error
 	for {
 		if !opts.now().Before(deadline) {
@@ -206,7 +223,7 @@ func runLogin(ctx context.Context, opts loginOptions, manager *AuthManager, out 
 			}
 			return errors.New("the code expired before it was approved; run 'kestractl login' again")
 		}
-		if err := opts.wait(ctx, interval); err != nil {
+		if err := opts.wait(ctx, min(interval, deadline.Sub(opts.now()))); err != nil {
 			return errors.New("the sign-in was cancelled")
 		}
 
@@ -217,7 +234,7 @@ func runLogin(ctx context.Context, opts loginOptions, manager *AuthManager, out 
 		}
 		var status *deviceStatusError
 		if errors.As(err, &status) && http.StatusTooManyRequests == status.code {
-			interval = max(interval+5*time.Second, status.retryAfter)
+			interval = min(max(interval+5*time.Second, status.retryAfter), maxPollInterval)
 			lastErr = err
 			continue
 		}
@@ -244,7 +261,7 @@ func runLogin(ctx context.Context, opts loginOptions, manager *AuthManager, out 
 				AuthMethod: "token",
 				Token:      poll.Token,
 				Headers:    opts.headers,
-			}, opts.setDefault, poll, opts.json, out)
+			}, opts.setDefault, existing != nil && existing.Token != "", poll, renderer)
 		case "DENIED":
 			return errors.New("the sign-in was denied in the browser")
 		case "EXPIRED":
@@ -255,29 +272,39 @@ func runLogin(ctx context.Context, opts loginOptions, manager *AuthManager, out 
 	}
 }
 
-func saveLoginContext(manager *AuthManager, authContext AuthContext, setDefault bool, poll deviceAuthorizationPoll, asJSON bool, out io.Writer) error {
+func saveLoginContext(manager *AuthManager, authContext AuthContext, setDefault bool, replacesToken bool, poll deviceAuthorizationPoll, renderer *Renderer) error {
 	defaultName, err := manager.SaveContext(authContext, setDefault)
 	if err != nil {
 		return err
 	}
 
-	if asJSON {
-		encoder := json.NewEncoder(out)
-		encoder.SetIndent("", "  ")
-		return encoder.Encode(map[string]any{
-			"context":   authContext.Name,
-			"host":      authContext.Host,
-			"tenant":    authContext.Tenant,
-			"username":  poll.Username,
-			"tokenName": poll.TokenName,
-			"default":   defaultName == authContext.Name,
-		})
+	if replacesToken {
+		fmt.Fprintf(renderer.ErrWriter(), "The API token previously saved in the context '%s' is still valid: revoke it in the UI if nothing else uses it.\n", authContext.Name)
 	}
-	fmt.Fprintf(out, "Signed in as %s. The API token %q is saved in the context '%s'.\n", printable(poll.Username), printable(poll.TokenName), authContext.Name)
-	if defaultName != authContext.Name {
-		fmt.Fprintf(out, "Run 'kestractl config use %s' to make it the default context.\n", authContext.Name)
+	result := loginResult{
+		Context:   authContext.Name,
+		Host:      authContext.Host,
+		Tenant:    authContext.Tenant,
+		Username:  printable(poll.Username),
+		TokenName: printable(poll.TokenName),
+		Default:   defaultName == authContext.Name,
 	}
-	return nil
+	return renderer.Render(result, func(w *tabwriter.Writer) error {
+		fmt.Fprintf(w, "Signed in as %s on the tenant '%s'. The API token %q is saved in the context '%s'.\n", result.Username, result.Tenant, result.TokenName, result.Context)
+		if !result.Default {
+			fmt.Fprintf(w, "Run 'kestractl config use %s' to make it the default context.\n", result.Context)
+		}
+		return nil
+	})
+}
+
+type loginResult struct {
+	Context   string `json:"context"`
+	Host      string `json:"host"`
+	Tenant    string `json:"tenant"`
+	Username  string `json:"username"`
+	TokenName string `json:"tokenName"`
+	Default   bool   `json:"default"`
 }
 
 // loginTargetName rejects a positional context that contradicts --context or KESTRACTL_CONTEXT.
@@ -316,7 +343,7 @@ func loginTarget(manager *AuthManager, opts loginOptions) (string, string, *Auth
 		return "", "", nil, fmt.Errorf("the host %q is not a valid URL: it needs an http:// or https:// scheme and a host name", host)
 	}
 	if name == "" {
-		name = contextNameForHost(contexts, defaultName, host)
+		name = contextNameForHost(contexts, defaultName, host, opts.tenant)
 	}
 	if existing, ok := contexts[name]; ok && normalizeHost(existing.Host) == host {
 		return name, host, &existing, nil
@@ -324,23 +351,43 @@ func loginTarget(manager *AuthManager, opts loginOptions) (string, string, *Auth
 	return name, host, nil, nil
 }
 
-func contextNameForHost(contexts map[string]AuthContext, defaultName string, host string) string {
-	if current, ok := contexts[defaultName]; ok && normalizeHost(current.Host) == host {
+// contextNameForHost returns the context already signed in to the host, on the tenant when one is given,
+// otherwise a free name made of the host, the port and the tenant.
+func contextNameForHost(contexts map[string]AuthContext, defaultName string, host string, tenant string) string {
+	matches := func(context AuthContext) bool {
+		return normalizeHost(context.Host) == host && ("" == tenant || context.Tenant == tenant)
+	}
+	if current, ok := contexts[defaultName]; ok && matches(current) {
 		return defaultName
 	}
 	for _, name := range slices.Sorted(maps.Keys(contexts)) {
-		if normalizeHost(contexts[name].Host) == host {
+		if matches(contexts[name]) {
 			return name
 		}
 	}
-	parsed, err := url.Parse(host)
-	if err != nil || parsed.Hostname() == "" {
-		return "default"
+
+	base := "default"
+	if parsed, err := url.Parse(host); err == nil && parsed.Hostname() != "" {
+		base = parsed.Hostname()
+		if parsed.Port() != "" {
+			base += "-" + parsed.Port()
+		}
 	}
-	if parsed.Port() != "" {
-		return parsed.Hostname() + "-" + parsed.Port()
+	candidates := []string{base}
+	if tenant != "" {
+		candidates = append(candidates, base+"-"+tenant)
 	}
-	return parsed.Hostname()
+	for _, name := range candidates {
+		if _, taken := contexts[name]; !taken {
+			return name
+		}
+	}
+	for i := 2; ; i++ {
+		name := candidates[len(candidates)-1] + "-" + strconv.Itoa(i)
+		if _, taken := contexts[name]; !taken {
+			return name
+		}
+	}
 }
 
 type deviceStatusError struct {
@@ -350,7 +397,7 @@ type deviceStatusError struct {
 }
 
 func (e *deviceStatusError) Error() string {
-	return formatErrorBody(e.body, fmt.Sprintf("status %d", e.code)).Error()
+	return printable(formatErrorBody(e.body, fmt.Sprintf("status %d", e.code)).Error())
 }
 
 type transientError struct{ err error }
@@ -391,7 +438,8 @@ func postDeviceAuthorization(ctx context.Context, client *http.Client, endpoint 
 	}
 	if resp.StatusCode >= 400 {
 		retryAfter, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
-		return &deviceStatusError{code: resp.StatusCode, body: raw, retryAfter: time.Duration(max(retryAfter, 0)) * time.Second}
+		retryAfter = min(max(retryAfter, 0), int(maxPollInterval/time.Second))
+		return &deviceStatusError{code: resp.StatusCode, body: raw, retryAfter: time.Duration(retryAfter) * time.Second}
 	}
 	if err := json.Unmarshal(raw, target); err != nil {
 		return fmt.Errorf("unexpected response from %s: %w", endpoint, err)
@@ -420,6 +468,12 @@ func truncate(value string, length int) string {
 		return string(runes)
 	}
 	return string(runes[:length])
+}
+
+func sameOrigin(target string, host string) bool {
+	a, errA := url.Parse(target)
+	b, errB := url.Parse(host)
+	return errA == nil && errB == nil && strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host)
 }
 
 func isPlainHTTPToRemoteHost(host string) bool {

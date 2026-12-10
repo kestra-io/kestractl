@@ -138,10 +138,10 @@ kestractl config add default http://localhost:8080 main --username you@example.c
 On Kestra Enterprise Edition with `kestra.security.device-authorization.enabled: true`, sign in from the browser instead of copying a token:
 
 ```bash
-kestractl login default --host https://kestra.example.com --tenant main --default
+kestractl login prod --host https://kestra.example.com --tenant main --default
 ```
 
-kestractl shows a code and opens the verification page (`--no-browser` only prints its URL). Check that the page shows the same code and approve: the API token created for kestractl is saved in the context and never displayed. Without a context name, `login` refreshes the default context when it points at the same host, and otherwise creates a context named after the host.
+kestractl shows a code and opens the verification page (`--no-browser` only prints its URL). Check that the page shows the same code and approve: the API token created for kestractl is saved in the context and never displayed. A context that already exists keeps its host: `login prod` signs in again to the host of `prod`, and a `--host` that points elsewhere is refused. Without a context name, `login` refreshes the context already signed in to the same host, on the same tenant when `--tenant` is given, and otherwise creates a context named after the host, the port and the tenant. The token that a refresh replaces stays valid until you revoke it in the UI.
 
 This creates a configuration file at `~/.kestractl/config.yaml`:
 
