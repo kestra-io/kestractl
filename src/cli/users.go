@@ -2,9 +2,13 @@ package cli
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -802,17 +806,59 @@ to perform actions on behalf of the specified user. Requires superadmin access.`
 	return cmd
 }
 
+// runUsersImpersonate calls POST /api/v1/users/{id}/impersonate. Kestra EE 2.x
+// answers 303 See Other with the token only in a JWT Set-Cookie header, so the
+// redirect must not be followed (issue #212). A JSON body (older servers) is
+// still accepted.
 func runUsersImpersonate(client *Client, id string, renderer *Renderer) error {
-	resp, err := client.Kestra.Users().Impersonate(client.Ctx, id)
+	base := client.API.GetConfig().HTTPClient
+	if base == nil {
+		base = http.DefaultClient
+	}
+	noRedirect := *base
+	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	resp, body, err := client.doRawResponse(&noRedirect, http.MethodPost,
+		"/api/v1/users/"+url.PathEscape(id)+"/impersonate", nil, "")
 	if err != nil {
-		return formatSDKError(err)
+		return err
 	}
 
-	return renderer.Render(resp, func(w *tabwriter.Writer) error {
+	if resp.StatusCode >= 400 || (resp.StatusCode >= 300 && resp.StatusCode != http.StatusSeeOther) {
+		return formatErrorBody(body, fmt.Sprintf("status %d", resp.StatusCode))
+	}
+
+	var result map[string]any
+	for _, ck := range resp.Cookies() {
+		if ck.Name == "JWT" && ck.Value != "" {
+			result = map[string]any{"token": ck.Value}
+			if ck.MaxAge > 0 {
+				result["expiresIn"] = ck.MaxAge
+			}
+		}
+	}
+	if result == nil {
+		if resp.StatusCode >= 300 {
+			return formatErrorBody(body, fmt.Sprintf("status %d", resp.StatusCode))
+		}
+		if err := json.Unmarshal(body, &result); err != nil {
+			return formatErrorBody(body, "impersonation response had neither a JWT cookie nor a JSON body")
+		}
+		if _, ok := result["token"]; !ok {
+			return fmt.Errorf("impersonation response did not contain a token")
+		}
+	}
+
+	return renderer.Render(result, func(w *tabwriter.Writer) error {
 		fmt.Fprintln(w, "Impersonation token generated.")
 		fmt.Fprintln(w)
-		for k, v := range resp {
-			fmt.Fprintf(w, "%s:\t%v\n", k, v)
+		keys := make([]string, 0, len(result))
+		for k := range result {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			fmt.Fprintf(w, "%s:\t%v\n", k, result[k])
 		}
 		return nil
 	})
