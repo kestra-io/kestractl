@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -247,8 +248,10 @@ func newNamespacesCreateCommand() *cobra.Command {
 			concurrency, err := parseConcurrencyFlags(
 				concurrencyLimit, cmd.Flags().Changed("concurrency-limit"),
 				concurrencyBehavior, cmd.Flags().Changed("concurrency-behavior"))
-			if err != nil {
+			if errors.Is(err, errConcurrencyBehaviorNeedsLimit) {
 				cmd.SilenceUsage = false
+			}
+			if err != nil {
 				return err
 			}
 			quotas, err := parseQuotaFlags(quotaSpecs)
@@ -402,8 +405,10 @@ previously set on the namespace.`,
 			concurrency, err := parseConcurrencyFlags(
 				concurrencyLimit, cmd.Flags().Changed("concurrency-limit"),
 				concurrencyBehavior, cmd.Flags().Changed("concurrency-behavior"))
-			if err != nil {
+			if errors.Is(err, errConcurrencyBehaviorNeedsLimit) {
 				cmd.SilenceUsage = false
+			}
+			if err != nil {
 				return err
 			}
 			quotas, err := parseQuotaFlags(quotaSpecs)

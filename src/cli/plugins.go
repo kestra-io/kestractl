@@ -215,7 +215,11 @@ Authentication:
 			}
 			mavenRepositories, mavenUsername, mavenPassword = mavenFlagsFromEnv(cmd, mavenRepositories, mavenUsername, mavenPassword)
 			headers, _ := cmd.Root().PersistentFlags().GetStringArray(FlagHeader)
-			return runPluginsInstall(cmd.OutOrStdout(), version, pluginsDir, concurrency, forceRedownload, license, keepOnlyLastVersion, globalTimeout, mavenRepositories, mavenUsername, mavenPassword, headers, explicit)
+			err = runPluginsInstall(cmd.OutOrStdout(), version, pluginsDir, concurrency, forceRedownload, license, keepOnlyLastVersion, globalTimeout, mavenRepositories, mavenUsername, mavenPassword, headers, explicit)
+			if errors.Is(err, errMavenCredentialsNeedOneRepository) {
+				cmd.SilenceUsage = false
+			}
+			return err
 		},
 		Annotations: map[string]string{AnnotationOffline: "true"},
 	}
@@ -325,7 +329,11 @@ KESTRACTL_MAVEN_PASSWORD environment variables; a flag given on the command line
 		RunE: func(cmd *cobra.Command, args []string) error {
 			mavenRepositories, mavenUsername, mavenPassword = mavenFlagsFromEnv(cmd, mavenRepositories, mavenUsername, mavenPassword)
 			headers, _ := cmd.Root().PersistentFlags().GetStringArray(FlagHeader)
-			return runPluginsGet(cmd.OutOrStdout(), args[0], compatibleFor, pluginsDir, forceRedownload, headers, mavenRepositories, mavenUsername, mavenPassword, globalTimeout)
+			err := runPluginsGet(cmd.OutOrStdout(), args[0], compatibleFor, pluginsDir, forceRedownload, headers, mavenRepositories, mavenUsername, mavenPassword, globalTimeout)
+			if errors.Is(err, errMavenCredentialsNeedOneRepository) {
+				cmd.SilenceUsage = false
+			}
+			return err
 		},
 		Annotations: map[string]string{AnnotationOffline: "true"},
 	}
@@ -918,6 +926,8 @@ type mavenRepository struct {
 	headers  map[string]string
 }
 
+var errMavenCredentialsNeedOneRepository = errors.New("--maven-username, --maven-password and --header apply to a single Maven repository")
+
 // resolveMavenRepositories returns the repositories given with --maven-repository, or the default ones when
 // none was given. --maven-username, --maven-password and --header apply to a single repository: sending them
 // to several would leak a private repository's credentials to the others (e.g. to Maven Central). With several
@@ -933,8 +943,8 @@ func resolveMavenRepositories(mavenRepositories []string, mavenUsername string, 
 		urls = pluginsMavenRepositories
 	}
 	if (mavenUsername != "" || mavenPassword != "" || len(headers) > 0) && len(urls) > 1 {
-		return nil, fmt.Errorf("--maven-username, --maven-password and --header apply to a single Maven repository, but %d are used: "+
-			"put each repository's credentials in its own URL instead (https://user:password@host/path)", len(urls))
+		return nil, fmt.Errorf("%w, but %d are used: "+
+			"put each repository's credentials in its own URL instead (https://user:password@host/path)", errMavenCredentialsNeedOneRepository, len(urls))
 	}
 
 	repositories := make([]mavenRepository, 0, len(urls))

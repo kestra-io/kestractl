@@ -99,7 +99,6 @@ If the provided path is a directory, the command returns a directory listing.`,
 		Aliases: []string{"cat"},
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) != 2 {
-				_ = cmd.Usage()
 				return fmt.Errorf("namespace and path are required")
 			}
 			return nil
@@ -166,7 +165,6 @@ When uploading multiple files, failures are collected unless --fail-fast is set.
 	  kestractl nsfiles upload my.namespace ./assets resources --output json`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) != 3 {
-				_ = cmd.Usage()
 				return fmt.Errorf("namespace, local path, and destination path are required")
 			}
 			return nil
@@ -223,7 +221,6 @@ Use --force to continue even when some targets are missing.`,
 	  kestractl nsfiles delete my.namespace workflows/example.yaml --output json`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) != 2 {
-				_ = cmd.Usage()
 				return fmt.Errorf("namespace and path are required")
 			}
 			return nil

@@ -70,7 +70,6 @@ draft-only flow is not validated at all.`,
 				cmd.SilenceUsage = false
 				return fmt.Errorf("a selection is required: use --namespace, --flow or --filter to scope the run, or --all to validate every flow of the tenant")
 			case batchSize < 1:
-				cmd.SilenceUsage = false
 				return fmt.Errorf("--batch-size must be at least 1, got %d", batchSize)
 			}
 

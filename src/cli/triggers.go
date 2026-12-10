@@ -933,6 +933,10 @@ func newTriggersCreateBackfillCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if namespace == "" || flowID == "" || triggerID == "" {
+				cmd.SilenceUsage = false
+				return fmt.Errorf("--namespace, --flow-id, and --trigger-id are required")
+			}
 			var startTime, endTime time.Time
 			if startStr != "" {
 				t, parseErr := time.Parse(time.RFC3339, startStr)
@@ -961,9 +965,6 @@ func newTriggersCreateBackfillCommand() *cobra.Command {
 	cmd.Flags().StringVar(&triggerID, "trigger-id", "", "Trigger ID (required)")
 	cmd.Flags().StringVar(&startStr, "start", "", "Backfill start time in RFC3339 format")
 	cmd.Flags().StringVar(&endStr, "end", "", "Backfill end time in RFC3339 format")
-	_ = cmd.MarkFlagRequired("namespace")
-	_ = cmd.MarkFlagRequired("flow-id")
-	_ = cmd.MarkFlagRequired("trigger-id")
 	return cmd
 }
 

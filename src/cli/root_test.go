@@ -23,14 +23,28 @@ func TestUsagePrintedOnlyForUsageErrors(t *testing.T) {
 	}{
 		{name: "runtime failure", args: []string{"roles", "create", "--name", "x", "--permission", "FLOW:READ"}, shouldPrintUsage: false},
 		{name: "runtime failure after a check in RunE", args: []string{"flows", "validate-by-query", "--all"}, shouldPrintUsage: false},
+		{name: "bad flag value", args: []string{"flows", "validate-by-query", "--all", "--batch-size", "0"}, shouldPrintUsage: false},
+		{name: "bad flag value in a helper", args: []string{"tenants", "create", "t1", "--concurrency-limit", "1", "--concurrency-behavior", "BOGUS"}, shouldPrintUsage: false},
 		{name: "missing required flag", args: []string{"dashboards", "create"}, shouldPrintUsage: true},
 		{name: "missing one of a flag group", args: []string{"executions", "delete-by-query"}, shouldPrintUsage: true},
+		{name: "roles create without a permission", args: []string{"roles", "create", "--name", "x"}, shouldPrintUsage: true},
 		{name: "conflicting flags", args: []string{"roles", "create", "--name", "x", "--permission", "FLOW:READ", "--permissions-file", "p.yaml"}, shouldPrintUsage: true},
 		{name: "invalid output format", args: []string{"flows", "list", "-o", "yaml"}, shouldPrintUsage: true},
-		{name: "usage mistake found in RunE", args: []string{"secrets", "set", "ns", "key"}, shouldPrintUsage: true},
-		{name: "flag that needs another flag", args: []string{"tenants", "create", "t1", "--concurrency-behavior", "QUEUE"}, shouldPrintUsage: true},
 		{name: "wrong number of arguments", args: []string{"flows", "validate"}, shouldPrintUsage: true},
+		{name: "wrong number of arguments with a custom check", args: []string{"nsfiles", "upload", "a"}, shouldPrintUsage: true},
 		{name: "unknown flag", args: []string{"flows", "list", "--nope"}, shouldPrintUsage: true},
+		{name: "secrets set without a value", args: []string{"secrets", "set", "ns", "key"}, shouldPrintUsage: true},
+		{name: "config add without credentials", args: []string{"config", "add", "n", "http://localhost:8080", "main"}, shouldPrintUsage: true},
+		{name: "config generate without a file", args: []string{"config", "generate"}, shouldPrintUsage: true},
+		{name: "validate-by-query without a selection", args: []string{"flows", "validate-by-query"}, shouldPrintUsage: true},
+		{name: "validate-by-query --all with a selection", args: []string{"flows", "validate-by-query", "--all", "--namespace", "x"}, shouldPrintUsage: true},
+		{name: "create-backfill with an empty flag", args: []string{"triggers", "create-backfill", "--namespace", "", "--flow-id", "f", "--trigger-id", "t"}, shouldPrintUsage: true},
+		{name: "plugins download with --plugins and --from-config", args: []string{"plugins", "download", "1.0.0", "--plugins", "a:b:1", "--from-config", "c.yml"}, shouldPrintUsage: true},
+		{name: "plugins download credentials for several repositories", args: []string{"plugins", "download", "1.0.0", "--plugins", "a:b:1", "--maven-repository", "https://a.example", "--maven-repository", "https://b.example", "--maven-username", "u"}, shouldPrintUsage: true},
+		{name: "tenants create behavior without limit", args: []string{"tenants", "create", "t1", "--concurrency-behavior", "QUEUE"}, shouldPrintUsage: true},
+		{name: "tenants update behavior without limit", args: []string{"tenants", "update", "t1", "--concurrency-behavior", "QUEUE"}, shouldPrintUsage: true},
+		{name: "namespaces create behavior without limit", args: []string{"namespaces", "create", "ns", "--concurrency-behavior", "QUEUE"}, shouldPrintUsage: true},
+		{name: "namespaces update behavior without limit", args: []string{"namespaces", "update", "ns", "--concurrency-behavior", "QUEUE"}, shouldPrintUsage: true},
 	}
 
 	for _, tt := range tests {
@@ -46,8 +60,12 @@ func TestUsagePrintedOnlyForUsageErrors(t *testing.T) {
 			if err := root.Execute(); err == nil {
 				t.Fatal("expected an error")
 			}
-			if got := strings.Contains(out.String(), "Usage:"); got != tt.shouldPrintUsage {
-				t.Fatalf("usage printed = %v, want %v, output:\n%s", got, tt.shouldPrintUsage, out.String())
+			want := 0
+			if tt.shouldPrintUsage {
+				want = 1
+			}
+			if got := strings.Count(out.String(), "Usage:"); got != want {
+				t.Fatalf("usage printed %d times, want %d, output:\n%s", got, want, out.String())
 			}
 		})
 	}
