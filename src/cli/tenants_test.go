@@ -474,7 +474,7 @@ func TestRunTenantsCreate_SendsType(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/api/v1/configs" {
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(`{"version":"2.0.0"}`))
+				_, _ = w.Write([]byte(`{"version":"2.1.0"}`))
 				return
 			}
 			_ = json.NewDecoder(r.Body).Decode(&gotBody)
@@ -498,7 +498,7 @@ func TestRunTenantsUpdate_Type(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api/v1/configs" {
-			_, _ = w.Write([]byte(`{"version":"2.0.0"}`))
+			_, _ = w.Write([]byte(`{"version":"2.1.0"}`))
 			return
 		}
 		if r.Method == http.MethodPut {

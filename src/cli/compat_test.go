@@ -317,6 +317,25 @@ func newKestra13Server(t *testing.T) *httptest.Server {
 	return server
 }
 
+func TestTenantType_RefusedBeforeKestra21(t *testing.T) {
+	for _, version := range []string{"1.3.35", "2.0.15"} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"version":"` + version + `"}`))
+		}))
+		t.Cleanup(server.Close)
+		client := newTestClient(t, server.URL)
+		for name, err := range map[string]error{
+			"create": runTenantsCreate(client, "t", "t", "INFRASTRUCTURE", nil, nil, newTableRenderer(io.Discard)),
+			"update": runTenantsUpdate(client, "t", "", false, "INFRASTRUCTURE", true, nil, nil, newTableRenderer(io.Discard)),
+		} {
+			if err == nil || !strings.Contains(err.Error(), "only available on Kestra 2.1 or later") {
+				t.Errorf("%s on %s: expected a Kestra 2.1 guard error, got %v", name, version, err)
+			}
+		}
+	}
+}
+
 func TestGuardedCommands_RefuseKestra2FeaturesOn13(t *testing.T) {
 	concurrency, err := parseConcurrencyFlags(10, true, "QUEUE", true)
 	if err != nil {
@@ -350,7 +369,7 @@ func TestGuardedCommands_RefuseKestra2FeaturesOn13(t *testing.T) {
 	for name, run := range tests {
 		t.Run(name, func(t *testing.T) {
 			err := run(newTestClient(t, newKestra13Server(t).URL))
-			if err == nil || !strings.Contains(err.Error(), "only available on Kestra 2.0 or later") {
+			if err == nil || !strings.Contains(err.Error(), "only available on Kestra 2.") {
 				t.Fatalf("expected a Kestra 2.0 guard error, got %v", err)
 			}
 		})

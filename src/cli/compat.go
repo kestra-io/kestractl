@@ -536,6 +536,17 @@ func requireKestra2(client *Client, feature string) error {
 	return fmt.Errorf("%s is only available on Kestra 2.0 or later (the server runs %s)", feature, version)
 }
 
+// requireKestra21 fails when the server is known to run a Kestra older than
+// 2.1, naming the feature that needs 2.1. Like requireKestra2, it lets unknown
+// servers through.
+func requireKestra21(client *Client, feature string) error {
+	if !client.isBeforeKestra21() {
+		return nil
+	}
+	version, _ := client.ServerVersion()
+	return fmt.Errorf("%s is only available on Kestra 2.1 or later (the server runs %s)", feature, version)
+}
+
 // --- verbose HTTP dump ---
 //
 // Both SDK clients ship their own debug logger, and they disagree: the

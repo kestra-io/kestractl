@@ -166,6 +166,11 @@ func newTenantsCreateCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if tenantType != "" {
+				if _, err := parseTenantType(tenantType); err != nil {
+					return err
+				}
+			}
 			client, err := newClientFunc()
 			if err != nil {
 				return err
@@ -175,7 +180,7 @@ func newTenantsCreateCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&name, "name", "", "Tenant display name (defaults to the tenant ID)")
-	cmd.Flags().StringVar(&tenantType, "type", "", "Tenant type (DEFAULT or INFRASTRUCTURE, default DEFAULT)")
+	cmd.Flags().StringVar(&tenantType, "type", "", "Tenant type (DEFAULT or INFRASTRUCTURE, default DEFAULT). Needs Kestra 2.1+; INFRASTRUCTURE needs the infrastructure tenants license feature and seeds an example bundle of flows, apps and dashboards")
 	addConcurrencyFlags(cmd, &concurrencyLimit, &concurrencyBehavior)
 	addQuotaFlag(cmd, &quotaSpecs, "Execution quota as duration=<ISO-8601>,limit=<n>,behavior=<FAIL|CANCEL> (repeatable)")
 
@@ -195,7 +200,7 @@ func runTenantsCreate(client *Client, id, name, tenantType string, concurrency *
 	// NewTenant already defaults the type to DEFAULT.
 	tenant := kestra.NewTenant(id, name, false)
 	if tenantType != "" {
-		if err := requireKestra2(client, "setting the tenant type"); err != nil {
+		if err := requireKestra21(client, "setting the tenant type"); err != nil {
 			return err
 		}
 		parsedType, err := parseTenantType(tenantType)
@@ -263,6 +268,11 @@ previously set on the tenant.`,
 			if err != nil {
 				return err
 			}
+			if cmd.Flags().Changed("type") {
+				if _, err := parseTenantType(tenantType); err != nil {
+					return err
+				}
+			}
 			client, err := newClientFunc()
 			if err != nil {
 				return err
@@ -272,7 +282,7 @@ previously set on the tenant.`,
 	}
 
 	cmd.Flags().StringVar(&name, "name", "", "New tenant display name")
-	cmd.Flags().StringVar(&tenantType, "type", "", "New tenant type (DEFAULT or INFRASTRUCTURE); unchanged when omitted")
+	cmd.Flags().StringVar(&tenantType, "type", "", "New tenant type (DEFAULT or INFRASTRUCTURE); unchanged when omitted. Needs Kestra 2.1+; changing to INFRASTRUCTURE needs the infrastructure tenants license feature and seeds an example bundle of flows, apps and dashboards")
 	addConcurrencyFlags(cmd, &concurrencyLimit, &concurrencyBehavior)
 	addQuotaFlag(cmd, &quotaSpecs, "Execution quota as duration=<ISO-8601>,limit=<n>,behavior=<FAIL|CANCEL> (repeatable); replaces existing quotas")
 
@@ -287,7 +297,7 @@ func runTenantsUpdate(client *Client, id, name string, nameSet bool, tenantType 
 	}
 	var parsedType kestra.TenantType
 	if typeSet {
-		if err := requireKestra2(client, "setting the tenant type"); err != nil {
+		if err := requireKestra21(client, "setting the tenant type"); err != nil {
 			return err
 		}
 		var err error
