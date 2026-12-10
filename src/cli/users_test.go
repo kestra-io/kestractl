@@ -530,6 +530,24 @@ func TestRunUsersImpersonate_RedirectWithCookie(t *testing.T) {
 	}
 }
 
+func TestRunUsersImpersonate_ErrorStatusWithCookie(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.SetCookie(w, &http.Cookie{Name: "JWT", Value: "callers-own-token", MaxAge: 3600})
+			w.WriteHeader(status)
+		}))
+		var buf bytes.Buffer
+		err := runUsersImpersonate(newTestClient(t, server.URL), "user-id-123", newTableRenderer(&buf))
+		server.Close()
+		if err == nil {
+			t.Errorf("status %d: expected error", status)
+		}
+		if strings.Contains(buf.String(), "callers-own-token") {
+			t.Errorf("status %d: token must not be printed, got:\n%s", status, buf.String())
+		}
+	}
+}
+
 func TestUsersRevokeRefreshTokenCommand_NoArgs(t *testing.T) {
 	origOutput := globalFlags.Output
 	globalFlags.Output = "table"

@@ -824,6 +824,10 @@ func runUsersImpersonate(client *Client, id string, renderer *Renderer) error {
 		return err
 	}
 
+	if resp.StatusCode >= 400 || (resp.StatusCode >= 300 && resp.StatusCode != http.StatusSeeOther) {
+		return formatErrorBody(body, fmt.Sprintf("status %d", resp.StatusCode))
+	}
+
 	var result map[string]any
 	for _, ck := range resp.Cookies() {
 		if ck.Name == "JWT" && ck.Value != "" {
