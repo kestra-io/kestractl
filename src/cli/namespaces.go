@@ -248,6 +248,7 @@ func newNamespacesCreateCommand() *cobra.Command {
 				concurrencyLimit, cmd.Flags().Changed("concurrency-limit"),
 				concurrencyBehavior, cmd.Flags().Changed("concurrency-behavior"))
 			if err != nil {
+				cmd.SilenceUsage = false
 				return err
 			}
 			quotas, err := parseQuotaFlags(quotaSpecs)
@@ -402,6 +403,7 @@ previously set on the namespace.`,
 				concurrencyLimit, cmd.Flags().Changed("concurrency-limit"),
 				concurrencyBehavior, cmd.Flags().Changed("concurrency-behavior"))
 			if err != nil {
+				cmd.SilenceUsage = false
 				return err
 			}
 			quotas, err := parseQuotaFlags(quotaSpecs)

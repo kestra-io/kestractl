@@ -28,6 +28,7 @@ func TestUsagePrintedOnlyForUsageErrors(t *testing.T) {
 		{name: "conflicting flags", args: []string{"roles", "create", "--name", "x", "--permission", "FLOW:READ", "--permissions-file", "p.yaml"}, shouldPrintUsage: true},
 		{name: "invalid output format", args: []string{"flows", "list", "-o", "yaml"}, shouldPrintUsage: true},
 		{name: "usage mistake found in RunE", args: []string{"secrets", "set", "ns", "key"}, shouldPrintUsage: true},
+		{name: "flag that needs another flag", args: []string{"tenants", "create", "t1", "--concurrency-behavior", "QUEUE"}, shouldPrintUsage: true},
 		{name: "wrong number of arguments", args: []string{"flows", "validate"}, shouldPrintUsage: true},
 		{name: "unknown flag", args: []string{"flows", "list", "--nope"}, shouldPrintUsage: true},
 	}
