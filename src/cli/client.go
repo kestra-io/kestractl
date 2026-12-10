@@ -330,6 +330,18 @@ func (c *Client) doRawRequestPath(method string, path string) ([]byte, error) {
 // callers that need to map specific codes (413, 415...) can do so; only
 // transport failures come back as err. contentType is set when reqBody is non-nil.
 func (c *Client) doRawRequestPathBody(method string, path string, reqBody io.Reader, contentType string) ([]byte, int, error) {
+	resp, body, err := c.doRawResponse(nil, method, path, reqBody, contentType)
+	if err != nil {
+		return nil, 0, err
+	}
+	return body, resp.StatusCode, nil
+}
+
+// doRawResponse is doRawRequestPathBody but also returns the response, for
+// callers that need headers or cookies. A nil httpClient uses the SDK's one;
+// pass a custom client to change redirect handling. The body is already read
+// and closed.
+func (c *Client) doRawResponse(httpClient *http.Client, method string, path string, reqBody io.Reader, contentType string) (*http.Response, []byte, error) {
 	cfg := c.API.GetConfig()
 
 	base := ""
@@ -345,7 +357,7 @@ func (c *Client) doRawRequestPathBody(method string, path string, reqBody io.Rea
 
 	req, err := http.NewRequestWithContext(c.Ctx, method, endpoint, reqBody)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	req.Header.Set("Accept", "application/json")
 	if reqBody != nil && contentType != "" {
@@ -363,22 +375,24 @@ func (c *Client) doRawRequestPathBody(method string, path string, reqBody io.Rea
 		req.Header.Set(h, v)
 	}
 
-	httpClient := cfg.HTTPClient
+	if httpClient == nil {
+		httpClient = cfg.HTTPClient
+	}
 	if httpClient == nil {
 		httpClient = http.DefaultClient
 	}
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, 0, fmt.Errorf("failed to read response body: %w", err)
+		return nil, nil, fmt.Errorf("failed to read response body: %w", err)
 	}
-	return body, resp.StatusCode, nil
+	return resp, body, nil
 }
 
 // tenantAPIPath builds /api/v1/{tenant}/{segments...} with every segment

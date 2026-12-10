@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -494,6 +495,56 @@ func TestRunUsersImpersonate(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "Impersonation token generated") {
 		t.Errorf("expected impersonation message, got:\n%s", buf.String())
+	}
+}
+
+func TestRunUsersImpersonate_RedirectWithCookie(t *testing.T) {
+	var uiHit atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/ui/" {
+			uiHit.Store(true)
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("<html></html>"))
+			return
+		}
+		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/users/user-id-123/impersonate" {
+			http.Error(w, "unexpected request", http.StatusBadRequest)
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: "JWT", Value: "jwt-from-cookie", MaxAge: 3600})
+		w.Header().Set("Location", "/ui/")
+		w.WriteHeader(http.StatusSeeOther)
+	}))
+	t.Cleanup(server.Close)
+
+	var buf bytes.Buffer
+	err := runUsersImpersonate(newTestClient(t, server.URL), "user-id-123", newTableRenderer(&buf))
+	if err != nil {
+		t.Fatalf("runUsersImpersonate error: %v", err)
+	}
+	if uiHit.Load() {
+		t.Error("redirect must not be followed")
+	}
+	if !strings.Contains(buf.String(), "jwt-from-cookie") {
+		t.Errorf("expected token from cookie, got:\n%s", buf.String())
+	}
+}
+
+func TestRunUsersImpersonate_ErrorStatusWithCookie(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.SetCookie(w, &http.Cookie{Name: "JWT", Value: "callers-own-token", MaxAge: 3600})
+			w.WriteHeader(status)
+		}))
+		var buf bytes.Buffer
+		err := runUsersImpersonate(newTestClient(t, server.URL), "user-id-123", newTableRenderer(&buf))
+		server.Close()
+		if err == nil {
+			t.Errorf("status %d: expected error", status)
+		}
+		if strings.Contains(buf.String(), "callers-own-token") {
+			t.Errorf("status %d: token must not be printed, got:\n%s", status, buf.String())
+		}
 	}
 }
 

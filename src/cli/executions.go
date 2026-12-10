@@ -1748,13 +1748,24 @@ func runExecutionsFlowInfo(client *Client, namespace, flowID, executionID string
 func newExecutionsReplayWithInputsCommand() *cobra.Command {
 	var taskRunID, breakpoints string
 	var revision int32
+	var inputs []string
 
 	cmd := &cobra.Command{
 		Use:   "replay-with-inputs <execution_id>",
-		Short: "Replay an execution from a specific task run, optionally with new inputs.",
-		Args:  cobra.ExactArgs(1),
+		Short: "Replay an execution from a specific task run, with new inputs.",
+		Long: `Replay an execution with new inputs.
+
+Inputs that are sent are used as given. Inputs that are left out get their
+default value, and the server rejects the replay when a required input has no
+default.`,
+		Example: `  kestractl executions replay-with-inputs 2TLGqHrXC9k8BczKJe5djX --input region=us-east-1 --input batch_size=100`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
+			if err != nil {
+				return err
+			}
+			parsedInputs, err := parseBlueprintInputs(inputs)
 			if err != nil {
 				return err
 			}
@@ -1762,30 +1773,40 @@ func newExecutionsReplayWithInputsCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runExecutionsReplayWithInputs(client, args[0], taskRunID, breakpoints, revision, renderer)
+			return runExecutionsReplayWithInputs(client, args[0], taskRunID, breakpoints, revision, parsedInputs, renderer)
 		},
 	}
 
 	cmd.Flags().StringVar(&taskRunID, "task-run-id", "", "Task run ID to restart from")
 	cmd.Flags().StringVar(&breakpoints, "breakpoints", "", "Comma-separated task IDs to use as breakpoints")
 	cmd.Flags().Int32Var(&revision, "revision", 0, "Flow revision to use (default: original)")
+	cmd.Flags().StringArrayVarP(&inputs, "input", "i", nil, "Flow input as key=value (repeatable)")
 
 	return cmd
 }
 
-func runExecutionsReplayWithInputs(client *Client, executionID, taskRunID, breakpoints string, revision int32, renderer *Renderer) error {
-	req := client.API.ExecutionsAPI.ReplayExecutionWithinputs(client.Ctx, executionID, client.Tenant)
+func runExecutionsReplayWithInputs(client *Client, executionID, taskRunID, breakpoints string, revision int32, inputs map[string]any, renderer *Renderer) error {
+	// The generated ReplayExecutionWithinputs sends no body when there are no
+	// inputs, which the endpoint rejects. The hand-written method always sends a
+	// multipart body, even an empty one.
+	var taskRunPtr, breakpointsPtr *string
+	var revisionPtr *int
 	if taskRunID != "" {
-		req = req.TaskRunId(taskRunID)
+		taskRunPtr = &taskRunID
 	}
 	if breakpoints != "" {
-		req = req.Breakpoints(breakpoints)
+		breakpointsPtr = &breakpoints
 	}
 	if revision > 0 {
-		req = req.Revision(revision)
+		r := int(revision)
+		revisionPtr = &r
+	}
+	form := make(map[string]string, len(inputs))
+	for k, v := range inputs {
+		form[k] = fmt.Sprint(v)
 	}
 
-	exec, _, err := req.Execute()
+	exec, err := client.Kestra.Executions().ReplayExecutionWithInputs(client.Ctx, executionID, client.Tenant, taskRunPtr, revisionPtr, breakpointsPtr, form)
 	if err != nil {
 		return formatSDKError(err)
 	}
