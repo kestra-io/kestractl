@@ -342,9 +342,6 @@ func newBindingsBulkCreateCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			client, err := newClientFunc()
 			if err != nil {
 				return err
@@ -354,6 +351,7 @@ func newBindingsBulkCreateCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to JSON file containing an array of binding requests (required)")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 

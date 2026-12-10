@@ -147,9 +147,6 @@ func newExecutionsLatestCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if len(flows) == 0 {
-				return fmt.Errorf("at least one --flow namespace:flowId is required")
-			}
 			filters, err := parseFlowRefs(flows)
 			if err != nil {
 				return err
@@ -164,6 +161,7 @@ func newExecutionsLatestCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringArrayVar(&flows, "flow", nil, "Flow reference as namespace:flowId (repeatable)")
+	_ = cmd.MarkFlagRequired("flow")
 
 	return cmd
 }
@@ -1574,9 +1572,6 @@ func newExecutionsBulkSetLabelsCommand() *cobra.Command {
 				return err
 			}
 			ids, _ := cmd.Flags().GetStringArray("ids")
-			if len(ids) == 0 {
-				return fmt.Errorf("at least one --ids value is required")
-			}
 			labels, err := parseLabels(args)
 			if err != nil {
 				return err
@@ -1589,6 +1584,7 @@ func newExecutionsBulkSetLabelsCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringArray("ids", nil, "Execution IDs to label (repeatable)")
+	_ = cmd.MarkFlagRequired("ids")
 	return cmd
 }
 
@@ -1835,9 +1831,6 @@ func newExecutionsDownloadFileCommand() *cobra.Command {
 		Short: "Download a file produced by an execution.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if storagePath == "" {
-				return fmt.Errorf("--path is required")
-			}
 			client, err := newClientFunc()
 			if err != nil {
 				return err
@@ -1852,6 +1845,7 @@ func newExecutionsDownloadFileCommand() *cobra.Command {
 	cmd.Flags().StringVarP(&storagePath, "path", "p", "", "Internal storage URI of the file (required)")
 	cmd.Flags().StringVar(&outputFile, "output-file", "", "Local output file path (default: filename from storage path)")
 
+	_ = cmd.MarkFlagRequired("path")
 	return cmd
 }
 
@@ -1884,9 +1878,6 @@ func newExecutionsFileMetadataCommand() *cobra.Command {
 		Short: "Get file metadata for a file produced by an execution.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if storagePath == "" {
-				return fmt.Errorf("--path is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -1901,6 +1892,7 @@ func newExecutionsFileMetadataCommand() *cobra.Command {
 
 	cmd.Flags().StringVarP(&storagePath, "path", "p", "", "Internal storage URI of the file (required)")
 
+	_ = cmd.MarkFlagRequired("path")
 	return cmd
 }
 
@@ -1929,9 +1921,6 @@ func newExecutionsUpdateStatusByQueryCommand() *cobra.Command {
 		Use:   "update-status-by-query",
 		Short: "Change state of all executions matching the server-side query.",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if newStatus == "" {
-				return fmt.Errorf("--new-status is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -1949,8 +1938,9 @@ func newExecutionsUpdateStatusByQueryCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&newStatus, "new-status", "", "New status for matched executions (required)")
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 
+	_ = cmd.MarkFlagRequired("new-status")
 	return cmd
 }
 
@@ -2005,7 +1995,7 @@ func newExecutionsSetLabelsByQueryCommand() *cobra.Command {
 		},
 	}
 
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 	return cmd
 }
 
@@ -2055,7 +2045,7 @@ func newExecutionsUnqueueByQueryCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&state, "state", "", "New state for the unqueued executions")
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 
 	return cmd
 }
@@ -2110,7 +2100,7 @@ func newExecutionsDeleteByQueryCommand() *cobra.Command {
 	cmd.Flags().BoolVar(&deleteLogs, "delete-logs", false, "Also delete associated logs")
 	cmd.Flags().BoolVar(&deleteMetrics, "delete-metrics", false, "Also delete associated metrics")
 	cmd.Flags().BoolVar(&deleteStorage, "delete-storage", false, "Also delete associated storage")
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 
 	return cmd
 }
@@ -2164,7 +2154,7 @@ func newExecutionsReplayByQueryCommand() *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&latestRevision, "latest-revision", false, "Use the latest flow revision instead of the original")
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 
 	return cmd
 }
@@ -2213,7 +2203,7 @@ func newExecutionsByQueryCommand(use, short, op string) *cobra.Command {
 		},
 	}
 
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 	return cmd
 }
 
@@ -2376,9 +2366,6 @@ func newExecutionsChangeStatusByIdsCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if newStatus == "" {
-				return fmt.Errorf("--status is required")
-			}
 			client, err := newClientFunc()
 			if err != nil {
 				return err
@@ -2388,6 +2375,7 @@ func newExecutionsChangeStatusByIdsCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&newStatus, "status", "", "New status to set (e.g. SUCCESS, FAILED, KILLED) (required)")
+	_ = cmd.MarkFlagRequired("status")
 	return cmd
 }
 

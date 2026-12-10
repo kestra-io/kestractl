@@ -291,6 +291,7 @@ go test -v ./src/cli/... -run TestSecretsListCommand
 - [ ] Parent command with `Use` and `Short`
 - [ ] Subcommands with `Use`, `Short`, `Long`, `Example`, `Aliases`
 - [ ] Commands validate args with `cobra.ExactArgs()` or similar
+- [ ] Required and conflicting flags use `MarkFlagRequired` or a flag group, not a check in `RunE` (see `AGENTS.md`)
 - [ ] Commands call `validateOutputFormat()` first
 - [ ] Commands create client with `NewClient()`
 - [ ] Business logic in separate `run*()` functions

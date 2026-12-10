@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -159,6 +160,9 @@ func newTenantsCreateCommand() *cobra.Command {
 			concurrency, err := parseConcurrencyFlags(
 				concurrencyLimit, cmd.Flags().Changed("concurrency-limit"),
 				concurrencyBehavior, cmd.Flags().Changed("concurrency-behavior"))
+			if errors.Is(err, errConcurrencyBehaviorNeedsLimit) {
+				cmd.SilenceUsage = false
+			}
 			if err != nil {
 				return err
 			}
@@ -261,6 +265,9 @@ previously set on the tenant.`,
 			concurrency, err := parseConcurrencyFlags(
 				concurrencyLimit, cmd.Flags().Changed("concurrency-limit"),
 				concurrencyBehavior, cmd.Flags().Changed("concurrency-behavior"))
+			if errors.Is(err, errConcurrencyBehaviorNeedsLimit) {
+				cmd.SilenceUsage = false
+			}
 			if err != nil {
 				return err
 			}
@@ -443,6 +450,8 @@ func addQuotaFlag(cmd *cobra.Command, specs *[]string, usage string) {
 	cmd.Flags().StringArrayVar(specs, "quota", nil, usage)
 }
 
+var errConcurrencyBehaviorNeedsLimit = errors.New("--concurrency-behavior requires --concurrency-limit")
+
 // parseConcurrencyFlags builds a concurrency setting from the
 // --concurrency-limit and --concurrency-behavior flags. Returns nil if
 // neither flag was provided.
@@ -451,7 +460,7 @@ func parseConcurrencyFlags(limit int32, limitSet bool, behavior string, behavior
 		return nil, nil
 	}
 	if !limitSet {
-		return nil, fmt.Errorf("--concurrency-behavior requires --concurrency-limit")
+		return nil, errConcurrencyBehaviorNeedsLimit
 	}
 
 	parsed, err := kestra.NewConcurrencyBehaviorFromValue(strings.ToUpper(behavior))

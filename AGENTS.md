@@ -47,6 +47,8 @@ See `CONTRIBUTING.md` for the full checklist. Key points:
 - Writing raw SDK errors without `formatSDKError`
 - Not binding flags to Viper (breaks config precedence)
 - Using `os.Exit` in command handlers — return errors instead
+- Setting `SilenceUsage` on a command. The root's `PersistentPreRunE` turns usage off once the arguments, the flags and the `--output` flag are valid. `--output` can still come from env or config, so keep `validateOutputFormat()` in `RunE`
+- Checking a required flag inside `RunE`. Use `MarkFlagRequired` or a flag group (`MarkFlagsOneRequired`, `MarkFlagsMutuallyExclusive`) so the usage is printed. For a missing or conflicting flag only `RunE` can detect, set `cmd.SilenceUsage = false` before returning (see `flows_validate_by_query.go`). A bad flag value shows only its error
 
 **Security:** Never log credentials. `--verbose` must mask token/password values.
 

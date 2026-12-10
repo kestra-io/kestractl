@@ -97,6 +97,7 @@ func newConfigAddCommand() *cobra.Command {
 			} else if strings.TrimSpace(username) != "" && strings.TrimSpace(password) != "" {
 				authMethod = "basicAuth"
 			} else {
+				cmd.SilenceUsage = false
 				return errors.New("at least token or username+password is required (use --token or --username and --password)")
 			}
 

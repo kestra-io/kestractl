@@ -33,6 +33,7 @@ Use --print-defaults to get an annotated template, edit it, then run with --from
 				return configgen.PrintDefaults(cmd.OutOrStdout())
 			}
 			if fromFile == "" {
+				cmd.SilenceUsage = false
 				return fmt.Errorf("--from-file is required (use --print-defaults for a template)")
 			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())

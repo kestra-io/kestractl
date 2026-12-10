@@ -47,8 +47,8 @@ func TestMcpServersCommand_Structure(t *testing.T) {
 
 func TestMcpServersUpdateCommand_RequiresAFlag(t *testing.T) {
 	_, err := executeCommand(newMcpServersUpdateCommand(), "ops")
-	if err == nil || !strings.Contains(err.Error(), "nothing to update") {
-		t.Fatalf("expected a 'nothing to update' error, got: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "[description instructions] is required") {
+		t.Fatalf("expected a missing-flag error, got: %v", err)
 	}
 }
 

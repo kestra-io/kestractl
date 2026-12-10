@@ -1121,7 +1121,7 @@ func TestFlowsBulkUpdateCommand_MissingFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --file not provided")
 	}
-	if !strings.Contains(err.Error(), "--file") {
+	if !strings.Contains(err.Error(), `"file" not set`) {
 		t.Fatalf("expected --file error, got: %v", err)
 	}
 }
@@ -1167,7 +1167,7 @@ func TestFlowsGenerateGraphFromSourceCommand_MissingFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when no --file provided")
 	}
-	if !strings.Contains(err.Error(), "--file") {
+	if !strings.Contains(err.Error(), `"file" not set`) {
 		t.Fatalf("expected --file error, got: %v", err)
 	}
 }
@@ -1481,7 +1481,7 @@ func TestFlowsExpressionsCommand_MissingFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --file not provided")
 	}
-	if !strings.Contains(err.Error(), "--file") {
+	if !strings.Contains(err.Error(), `"file" not set`) {
 		t.Fatalf("expected --file error, got: %v", err)
 	}
 }
@@ -1606,7 +1606,7 @@ func TestFlowsValidateTaskCommand_NoFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --file is missing")
 	}
-	if !strings.Contains(err.Error(), "--file is required") {
+	if !strings.Contains(err.Error(), `"file" not set`) {
 		t.Fatalf("expected --file error, got: %v", err)
 	}
 }
@@ -1667,7 +1667,7 @@ func TestFlowsValidateTriggerCommand_NoFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --file is missing")
 	}
-	if !strings.Contains(err.Error(), "--file is required") {
+	if !strings.Contains(err.Error(), `"file" not set`) {
 		t.Fatalf("expected --file error, got: %v", err)
 	}
 }

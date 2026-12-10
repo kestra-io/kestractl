@@ -140,9 +140,6 @@ func newAssetsCreateCommand() *cobra.Command {
 		Example: `  kestractl assets create --file my-asset.yml
   kestractl assets create --file my-asset.yml --output json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -156,6 +153,7 @@ func newAssetsCreateCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the YAML asset definition file (required)")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 
@@ -364,7 +362,7 @@ func newAssetsDeleteByQueryCommand() *cobra.Command {
 		},
 	}
 
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 	cmd.Flags().BoolVar(&purge, "purge", false, "Permanently purge the matched assets instead of soft-deleting")
 	return cmd
 }
@@ -480,7 +478,7 @@ func newAssetsLineageEventsDeleteByQueryCommand() *cobra.Command {
 		},
 	}
 
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 	return cmd
 }
 
@@ -593,6 +591,6 @@ func newAssetsUsagesDeleteByQueryCommand() *cobra.Command {
 		},
 	}
 
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 	return cmd
 }

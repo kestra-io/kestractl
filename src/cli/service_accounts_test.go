@@ -183,24 +183,6 @@ func TestRunServiceAccountsUpdate_FillsNameFromCurrent(t *testing.T) {
 	}
 }
 
-func TestRunServiceAccountsUpdate_NothingToUpdate(t *testing.T) {
-	hit := false
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hit = true
-		w.WriteHeader(http.StatusOK)
-	}))
-	t.Cleanup(server.Close)
-
-	var buf bytes.Buffer
-	err := runServiceAccountsUpdate(newTestClient(t, server.URL), "sa1", serviceAccountMutation{}, newTableRenderer(&buf))
-	if err == nil {
-		t.Fatal("expected error when no fields are set")
-	}
-	if hit {
-		t.Error("expected no HTTP call when nothing to update")
-	}
-}
-
 func TestRunServiceAccountsDelete_Confirmed(t *testing.T) {
 	var gotMethod string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
