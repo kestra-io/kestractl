@@ -131,6 +131,7 @@ Compatibility:
 
 	root.AddCommand(newVersionCommand())
 	root.AddCommand(newConfigCommand())
+	root.AddCommand(newLoginCommand())
 	root.AddCommand(newFlowsCommand())
 	root.AddCommand(newNamespacesCommand())
 	root.AddCommand(newTenantsCommand())
