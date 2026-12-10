@@ -272,15 +272,12 @@ access, super-admin status and group membership are left untouched.`,
 
 	cmd.Flags().StringVar(&m.name, "name", "", "New name (lowercase alphanumeric and dashes)")
 	cmd.Flags().StringVar(&m.description, "description", "", "New description")
+	cmd.MarkFlagsOneRequired("name", "description")
 
 	return cmd
 }
 
 func runServiceAccountsUpdate(client *Client, id string, m serviceAccountMutation, renderer *Renderer) error {
-	if !m.nameSet && !m.descriptionSet {
-		return fmt.Errorf("nothing to update: pass --name and/or --description")
-	}
-
 	// PatchServiceAccountRequest.Name is required, so fetch the current account
 	// to fill in the unchanged name when only --description is provided.
 	current, _, err := client.API.ServiceAccountAPI.ServiceAccount(client.Ctx, id).Execute()

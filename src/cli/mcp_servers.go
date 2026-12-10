@@ -250,9 +250,6 @@ kept as they are.`,
 			if cmd.Flags().Changed("instructions") {
 				changes.instructions = &instructions
 			}
-			if changes.description == nil && changes.instructions == nil {
-				return fmt.Errorf("nothing to update: pass --description and/or --instructions")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -267,6 +264,7 @@ kept as they are.`,
 
 	cmd.Flags().StringVar(&description, "description", "", "New description")
 	cmd.Flags().StringVar(&instructions, "instructions", "", "New instructions sent to MCP clients on connection")
+	cmd.MarkFlagsOneRequired("description", "instructions")
 	return cmd
 }
 

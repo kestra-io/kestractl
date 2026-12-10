@@ -203,6 +203,9 @@ Authentication:
 			case len(configPaths) > 0:
 				explicit, err = corePluginsFromConfig(configPaths, resolveVersion(version))
 			}
+			if errors.Is(err, errConflictingKestraVersions) {
+				cmd.SilenceUsage = false
+			}
 			if err != nil {
 				return err
 			}
@@ -865,12 +868,14 @@ func resolvePluginVersions(warnOut io.Writer, coords []pluginArtifact, kestraVer
 	return out, nil
 }
 
+var errConflictingKestraVersions = errors.New("conflicting Kestra versions")
+
 // resolveDownloadPlugins parses the --plugins values of "plugins download" and
 // resolves any unversioned coordinate against the compatibility catalog for
 // compatibleFor, falling back to the positional version argument.
 func resolveDownloadPlugins(warnOut io.Writer, values []string, compatibleFor string, versionArg string, license string) ([]pluginArtifact, error) {
 	if compatibleFor != "" && versionArg != "" && resolveVersion(compatibleFor) != resolveVersion(versionArg) {
-		return nil, fmt.Errorf("conflicting Kestra versions: --compatible-for %s and version argument %s — pass only one", compatibleFor, versionArg)
+		return nil, fmt.Errorf("%w: --compatible-for %s and version argument %s — pass only one", errConflictingKestraVersions, compatibleFor, versionArg)
 	}
 	coords, err := parsePluginCoordinates(values, true)
 	if err != nil {
