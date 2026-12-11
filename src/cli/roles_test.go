@@ -209,24 +209,6 @@ func TestRunRolesCreate_SendsBody(t *testing.T) {
 	}
 }
 
-func TestRunRolesCreate_RequiresPermissions(t *testing.T) {
-	hit := false
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hit = true
-		w.WriteHeader(http.StatusOK)
-	}))
-	t.Cleanup(server.Close)
-
-	m := roleMutation{name: "editor", nameSet: true}
-	var buf bytes.Buffer
-	if err := runRolesCreate(newTestClient(t, server.URL), m, newTableRenderer(&buf)); err == nil {
-		t.Fatal("expected error when no permissions are provided")
-	}
-	if hit {
-		t.Error("expected no API request when permissions are missing")
-	}
-}
-
 func TestRunRolesUpdate_OverlaysExisting(t *testing.T) {
 	var gotBody map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

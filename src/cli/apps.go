@@ -172,9 +172,6 @@ func newAppsDeployCommand() *cobra.Command {
 		Example: `  kestractl apps deploy --file my-app.yml
   kestractl apps deploy --file my-app.yml --output json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -188,6 +185,7 @@ func newAppsDeployCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the YAML app definition file (required)")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 
@@ -218,9 +216,6 @@ func newAppsUpdateCommand() *cobra.Command {
 		Args:    cobra.ExactArgs(1),
 		Example: `  kestractl apps update <uid> --file my-app.yml`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -234,6 +229,7 @@ func newAppsUpdateCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the YAML app definition file (required)")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 
@@ -415,9 +411,6 @@ func newAppsImportCommand() *cobra.Command {
 		Example: `  kestractl apps import --file apps.zip
   kestractl apps import --file apps.zip --output json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -431,6 +424,7 @@ func newAppsImportCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the ZIP archive to import (required)")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 
@@ -723,9 +717,6 @@ func newAppsFileMetaCommand() *cobra.Command {
 		Args:    cobra.ExactArgs(1),
 		Example: `  kestractl apps file-meta <view-id> --path /path/to/file`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if path == "" {
-				return fmt.Errorf("--path is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -739,6 +730,7 @@ func newAppsFileMetaCommand() *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&path, "path", "", "Internal storage path of the file (required)")
+	_ = cmd.MarkFlagRequired("path")
 	return cmd
 }
 
@@ -774,9 +766,6 @@ func newAppsFilePreviewCommand() *cobra.Command {
 		Example: `  kestractl apps file-preview <view-id> --path /path/to/file
   kestractl apps file-preview <view-id> --path /path/to/file --max-rows 50`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if path == "" {
-				return fmt.Errorf("--path is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -800,6 +789,7 @@ func newAppsFilePreviewCommand() *cobra.Command {
 	cmd.Flags().StringVar(&path, "path", "", "Internal storage path of the file (required)")
 	cmd.Flags().IntVar(&maxRows, "max-rows", 0, "Maximum number of rows to preview")
 	cmd.Flags().StringVar(&encoding, "encoding", "", "File encoding (e.g. UTF-8)")
+	_ = cmd.MarkFlagRequired("path")
 	return cmd
 }
 

@@ -390,7 +390,7 @@ func TestBlueprintsFlowCreateCommand_NoTitle(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --title is missing")
 	}
-	if !strings.Contains(err.Error(), "--title is required") {
+	if !strings.Contains(err.Error(), `"title" not set`) {
 		t.Fatalf("expected --title error, got: %v", err)
 	}
 }
@@ -401,7 +401,7 @@ func TestBlueprintsFlowCreateCommand_NoSourceFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --source-file is missing")
 	}
-	if !strings.Contains(err.Error(), "--source-file is required") {
+	if !strings.Contains(err.Error(), `"source-file" not set`) {
 		t.Fatalf("expected --source-file error, got: %v", err)
 	}
 }

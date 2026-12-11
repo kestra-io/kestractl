@@ -245,9 +245,6 @@ this namespace and its children.`,
 		Example: `  kestractl reusable-inputs create my.namespace my-block --file my-block.yaml`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -261,6 +258,7 @@ this namespace and its children.`,
 	}
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the YAML reusable inputs definition file (required)")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 
@@ -280,9 +278,6 @@ revision of the parent's. Update the namespace 'get --output json' reports.`,
 		Example: `  kestractl reusable-inputs update my.namespace my-block --file my-block.yaml`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if filePath == "" {
-				return fmt.Errorf("--file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -296,6 +291,7 @@ revision of the parent's. Update the namespace 'get --output json' reports.`,
 	}
 
 	cmd.Flags().StringVarP(&filePath, "file", "f", "", "Path to the YAML reusable inputs definition file (required)")
+	_ = cmd.MarkFlagRequired("file")
 	return cmd
 }
 

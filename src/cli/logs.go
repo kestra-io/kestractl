@@ -123,6 +123,7 @@ Logs produced by the flow's executions are not affected — remove those with
 				return err
 			}
 			if triggerID == "" {
+				cmd.SilenceUsage = false
 				return errTriggerIDRequired
 			}
 			client, err := NewClient()

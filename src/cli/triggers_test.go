@@ -664,7 +664,7 @@ func TestTriggersBackfillByQueryCommand_NoFilter(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected error when no selection filter is given")
 			}
-			if !strings.Contains(err.Error(), "selection filter is required") {
+			if !strings.Contains(err.Error(), "[namespace flow filter] is required") {
 				t.Fatalf("expected selection-filter error, got: %v", err)
 			}
 		})

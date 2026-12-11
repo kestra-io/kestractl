@@ -179,13 +179,16 @@ Authentication:
 				return err
 			}
 			if len(pluginsList) > 0 && len(configPaths) > 0 {
+				cmd.SilenceUsage = false
 				return fmt.Errorf("--plugins and --from-config are mutually exclusive")
 			}
 			if compatibleFor != "" {
 				if len(configPaths) > 0 {
+					cmd.SilenceUsage = false
 					return fmt.Errorf("--compatible-for and --from-config are mutually exclusive: --from-config already resolves versions from the version argument")
 				}
 				if len(pluginsList) == 0 {
+					cmd.SilenceUsage = false
 					return fmt.Errorf("--compatible-for requires --plugins: without it, pass the Kestra version as the argument to download the whole compatibility set")
 				}
 			}
@@ -200,6 +203,9 @@ Authentication:
 			case len(configPaths) > 0:
 				explicit, err = corePluginsFromConfig(configPaths, resolveVersion(version))
 			}
+			if errors.Is(err, errConflictingKestraVersions) {
+				cmd.SilenceUsage = false
+			}
 			if err != nil {
 				return err
 			}
@@ -212,13 +218,17 @@ Authentication:
 			}
 			mavenRepositories, mavenUsername, mavenPassword = mavenFlagsFromEnv(cmd, mavenRepositories, mavenUsername, mavenPassword)
 			headers, _ := cmd.Root().PersistentFlags().GetStringArray(FlagHeader)
-			return runPluginsInstall(cmd.OutOrStdout(), version, pluginsDir, concurrency, forceRedownload, license, keepOnlyLastVersion, globalTimeout, mavenRepositories, mavenUsername, mavenPassword, headers, explicit)
+			err = runPluginsInstall(cmd.OutOrStdout(), version, pluginsDir, concurrency, forceRedownload, license, keepOnlyLastVersion, globalTimeout, mavenRepositories, mavenUsername, mavenPassword, headers, explicit)
+			if errors.Is(err, errMavenCredentialsNeedOneRepository) {
+				cmd.SilenceUsage = false
+			}
+			return err
 		},
 		Annotations: map[string]string{AnnotationOffline: "true"},
 	}
 
 	cmd.Flags().StringVar(&pluginsDir, "plugins-dir", "./plugins", "Directory to write downloaded JARs into")
-	cmd.Flags().IntVar(&concurrency, "concurrency", 1, "Number of parallel downloads")
+	cmd.Flags().IntVar(&concurrency, "concurrency", 4, "Number of parallel downloads")
 	cmd.Flags().BoolVar(&forceRedownload, "force-redownload", false, "Re-download plugins even if they already exist")
 	cmd.Flags().StringVar(&edition, "edition", "ALL", "Edition to download: ALL, OSS (open-source only), or EE (enterprise only)")
 	cmd.Flags().BoolVar(&keepOnlyLastVersion, "keep-only-last-version", true, "Remove older versions of each plugin from the plugins directory after downloading")
@@ -294,9 +304,8 @@ func newPluginsGetCommand() *cobra.Command {
 	var compatibleFor string
 
 	cmd := &cobra.Command{
-		Use:          "get <groupId:artifactId[:version]>",
-		Short:        "Download a single plugin by Maven coordinates",
-		SilenceUsage: true,
+		Use:   "get <groupId:artifactId[:version]>",
+		Short: "Download a single plugin by Maven coordinates",
 		Long: `Download a single plugin JAR by its Maven coordinates (groupId:artifactId:version)
 into --plugins-dir, without downloading the full compatibility set for a version.
 This lets users install a single plugin into their plugins/ directory without pulling every plugin for a Kestra version.
@@ -323,7 +332,11 @@ KESTRACTL_MAVEN_PASSWORD environment variables; a flag given on the command line
 		RunE: func(cmd *cobra.Command, args []string) error {
 			mavenRepositories, mavenUsername, mavenPassword = mavenFlagsFromEnv(cmd, mavenRepositories, mavenUsername, mavenPassword)
 			headers, _ := cmd.Root().PersistentFlags().GetStringArray(FlagHeader)
-			return runPluginsGet(cmd.OutOrStdout(), args[0], compatibleFor, pluginsDir, forceRedownload, headers, mavenRepositories, mavenUsername, mavenPassword, globalTimeout)
+			err := runPluginsGet(cmd.OutOrStdout(), args[0], compatibleFor, pluginsDir, forceRedownload, headers, mavenRepositories, mavenUsername, mavenPassword, globalTimeout)
+			if errors.Is(err, errMavenCredentialsNeedOneRepository) {
+				cmd.SilenceUsage = false
+			}
+			return err
 		},
 		Annotations: map[string]string{AnnotationOffline: "true"},
 	}
@@ -467,6 +480,10 @@ func resolveVersion(version string) string {
 }
 
 func runPluginsInstall(out io.Writer, kestraVersion string, pluginsDir string, concurrency int, forceRedownload bool, license string, keepOnlyLastVersion bool, globalTimeout time.Duration, mavenRepositories []string, mavenUsername string, mavenPassword string, headers []string, explicitPlugins []pluginArtifact) error {
+	if concurrency < 1 {
+		return errors.New("--concurrency must be at least 1")
+	}
+
 	parsedHeaders, err := parseHeaders(headers)
 	if err != nil {
 		return fmt.Errorf("invalid --header value: %w", err)
@@ -548,6 +565,7 @@ func runPluginsInstall(out io.Writer, kestraVersion string, pluginsDir string, c
 	cancelledCount := 0
 	failed := 0
 	stoppedEarly := false
+	var onDisk []pluginArtifact
 
 	for r := range results {
 		label := fmt.Sprintf("%s:%s:%s", r.plugin.GroupID, r.plugin.ArtifactID, r.plugin.Version)
@@ -567,9 +585,11 @@ func runPluginsInstall(out io.Writer, kestraVersion string, pluginsDir string, c
 		} else if r.skipped {
 			fmt.Fprintf(out, lineFormat+" %s ... already up to date\n", r.index+1, len(plugins), label)
 			skippedCount++
+			onDisk = append(onDisk, r.plugin)
 		} else {
 			fmt.Fprintf(out, lineFormat+" %s ... done (%s)\n", r.index+1, len(plugins), label, humanize.Bytes(uint64(r.bytes)))
 			downloaded++
+			onDisk = append(onDisk, r.plugin)
 		}
 		outMu.Unlock()
 	}
@@ -588,7 +608,7 @@ func runPluginsInstall(out io.Writer, kestraVersion string, pluginsDir string, c
 	fmt.Fprintln(out, ".")
 
 	if keepOnlyLastVersion {
-		removed, pruneErr := pruneOldVersions(pluginsDir, plugins)
+		removed, pruneErr := pruneOldVersions(pluginsDir, onDisk)
 		if pruneErr != nil {
 			return pruneErr
 		}
@@ -848,12 +868,14 @@ func resolvePluginVersions(warnOut io.Writer, coords []pluginArtifact, kestraVer
 	return out, nil
 }
 
+var errConflictingKestraVersions = errors.New("conflicting Kestra versions")
+
 // resolveDownloadPlugins parses the --plugins values of "plugins download" and
 // resolves any unversioned coordinate against the compatibility catalog for
 // compatibleFor, falling back to the positional version argument.
 func resolveDownloadPlugins(warnOut io.Writer, values []string, compatibleFor string, versionArg string, license string) ([]pluginArtifact, error) {
 	if compatibleFor != "" && versionArg != "" && resolveVersion(compatibleFor) != resolveVersion(versionArg) {
-		return nil, fmt.Errorf("conflicting Kestra versions: --compatible-for %s and version argument %s — pass only one", compatibleFor, versionArg)
+		return nil, fmt.Errorf("%w: --compatible-for %s and version argument %s — pass only one", errConflictingKestraVersions, compatibleFor, versionArg)
 	}
 	coords, err := parsePluginCoordinates(values, true)
 	if err != nil {
@@ -909,6 +931,8 @@ type mavenRepository struct {
 	headers  map[string]string
 }
 
+var errMavenCredentialsNeedOneRepository = errors.New("--maven-username, --maven-password and --header apply to a single Maven repository")
+
 // resolveMavenRepositories returns the repositories given with --maven-repository, or the default ones when
 // none was given. --maven-username, --maven-password and --header apply to a single repository: sending them
 // to several would leak a private repository's credentials to the others (e.g. to Maven Central). With several
@@ -924,8 +948,8 @@ func resolveMavenRepositories(mavenRepositories []string, mavenUsername string, 
 		urls = pluginsMavenRepositories
 	}
 	if (mavenUsername != "" || mavenPassword != "" || len(headers) > 0) && len(urls) > 1 {
-		return nil, fmt.Errorf("--maven-username, --maven-password and --header apply to a single Maven repository, but %d are used: "+
-			"put each repository's credentials in its own URL instead (https://user:password@host/path)", len(urls))
+		return nil, fmt.Errorf("%w, but %d are used: "+
+			"put each repository's credentials in its own URL instead (https://user:password@host/path)", errMavenCredentialsNeedOneRepository, len(urls))
 	}
 
 	repositories := make([]mavenRepository, 0, len(urls))

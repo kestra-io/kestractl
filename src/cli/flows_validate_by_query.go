@@ -14,10 +14,9 @@ func newFlowsValidateByQueryCommand() *cobra.Command {
 	var all bool
 
 	cmd := &cobra.Command{
-		Use:          "validate-by-query",
-		Short:        "Validate the flows already stored on the instance.",
-		SilenceUsage: true,
-		Args:         cobra.NoArgs,
+		Use:   "validate-by-query",
+		Short: "Validate the flows already stored on the instance.",
+		Args:  cobra.NoArgs,
 		Long: `Validate the flow sources already stored on the instance, without exporting
 them to disk first. This is the post-migration check: 'flows validate <path>'
 answers "are my local files valid?", this answers "is what is on the instance
@@ -62,10 +61,7 @@ draft-only flow is not validated at all.`,
 				return err
 			}
 
-			// A missing selection is a usage mistake, not a failed run, so it
-			// is the one error here that prints the help. SilenceUsage stays on
-			// for everything else: a flow that fails validation must not bury
-			// the report under the flag list.
+			// These are usage mistakes found after the root turned the usage off, so turn it back on.
 			switch {
 			case all && len(filters) > 0:
 				cmd.SilenceUsage = false
@@ -74,7 +70,6 @@ draft-only flow is not validated at all.`,
 				cmd.SilenceUsage = false
 				return fmt.Errorf("a selection is required: use --namespace, --flow or --filter to scope the run, or --all to validate every flow of the tenant")
 			case batchSize < 1:
-				cmd.SilenceUsage = false
 				return fmt.Errorf("--batch-size must be at least 1, got %d", batchSize)
 			}
 

@@ -695,7 +695,7 @@ func newTriggersDisableByQueryCommand() *cobra.Command {
 			return runTriggersSetDisabledByQuery(client, true, filters, renderer)
 		},
 	}
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 	return cmd
 }
 
@@ -724,7 +724,7 @@ func newTriggersEnableByQueryCommand() *cobra.Command {
 			return runTriggersSetDisabledByQuery(client, false, filters, renderer)
 		},
 	}
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 	return cmd
 }
 
@@ -774,7 +774,7 @@ func newTriggersDeleteByQueryCommand() *cobra.Command {
 			return runTriggersBulkByQuery(client, "delete", filters, renderer)
 		},
 	}
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 	return cmd
 }
 
@@ -803,7 +803,7 @@ func newTriggersUnlockByQueryCommand() *cobra.Command {
 			return runTriggersBulkByQuery(client, "unlock", filters, renderer)
 		},
 	}
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 	return cmd
 }
 
@@ -934,6 +934,7 @@ func newTriggersCreateBackfillCommand() *cobra.Command {
 				return err
 			}
 			if namespace == "" || flowID == "" || triggerID == "" {
+				cmd.SilenceUsage = false
 				return fmt.Errorf("--namespace, --flow-id, and --trigger-id are required")
 			}
 			var startTime, endTime time.Time
@@ -1134,7 +1135,7 @@ func newTriggersPauseBackfillByQueryCommand() *cobra.Command {
 			return runTriggersBackfillBulkByQuery(client, "pause", filters, renderer)
 		},
 	}
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 	return cmd
 }
 
@@ -1163,7 +1164,7 @@ func newTriggersUnpauseBackfillByQueryCommand() *cobra.Command {
 			return runTriggersBackfillBulkByQuery(client, "unpause", filters, renderer)
 		},
 	}
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 	return cmd
 }
 
@@ -1192,7 +1193,7 @@ func newTriggersDeleteBackfillByQueryCommand() *cobra.Command {
 			return runTriggersBackfillBulkByQuery(client, "delete", filters, renderer)
 		},
 	}
-	addByQueryFilterFlags(cmd, &filterFlags)
+	addRequiredByQueryFilterFlags(cmd, &filterFlags)
 	return cmd
 }
 

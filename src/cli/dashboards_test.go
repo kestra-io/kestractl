@@ -107,7 +107,7 @@ func TestDashboardsCreateCommand_NoFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --file is missing")
 	}
-	if !strings.Contains(err.Error(), "--file is required") {
+	if !strings.Contains(err.Error(), `"file" not set`) {
 		t.Fatalf("expected --file error, got: %v", err)
 	}
 }
@@ -149,7 +149,7 @@ func TestDashboardsUpdateCommand_NoFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --file is missing")
 	}
-	if !strings.Contains(err.Error(), "--file is required") {
+	if !strings.Contains(err.Error(), `"file" not set`) {
 		t.Fatalf("expected --file error, got: %v", err)
 	}
 }

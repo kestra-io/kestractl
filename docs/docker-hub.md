@@ -82,7 +82,7 @@ per job without editing it.
 
 Common variables: `KESTRACTL_HOST`, `KESTRACTL_TENANT`, `KESTRACTL_TOKEN`,
 `KESTRACTL_USERNAME`, `KESTRACTL_PASSWORD`, `KESTRACTL_OUTPUT` (`table` or `json`),
-`KESTRACTL_HEADER`.
+`KESTRACTL_HEADER`, `KESTRACTL_CONTEXT` (a context saved in a mounted config).
 
 ## Deploying flows from CI
 

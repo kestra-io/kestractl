@@ -360,12 +360,6 @@ func newBlueprintsFlowCreateCommand() *cobra.Command {
 		Example: `  kestractl blueprints flow create --title "My Blueprint" --source-file flow.yml
   kestractl blueprints flow create --title "My Blueprint" --source-file flow.yml --tag etl --tag prod`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if title == "" {
-				return fmt.Errorf("--title is required")
-			}
-			if sourceFile == "" {
-				return fmt.Errorf("--source-file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -383,6 +377,8 @@ func newBlueprintsFlowCreateCommand() *cobra.Command {
 	cmd.Flags().StringVar(&sourceFile, "source-file", "", "Path to the YAML flow source file (required)")
 	cmd.Flags().StringArrayVar(&tags, "tag", nil, "Tag (repeatable)")
 
+	_ = cmd.MarkFlagRequired("title")
+	_ = cmd.MarkFlagRequired("source-file")
 	return cmd
 }
 
@@ -429,12 +425,6 @@ func newBlueprintsFlowUpdateCommand() *cobra.Command {
 		Args:    cobra.ExactArgs(1),
 		Example: `  kestractl blueprints flow update <id> --title "Updated Blueprint" --source-file flow.yml`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if title == "" {
-				return fmt.Errorf("--title is required")
-			}
-			if sourceFile == "" {
-				return fmt.Errorf("--source-file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -452,6 +442,8 @@ func newBlueprintsFlowUpdateCommand() *cobra.Command {
 	cmd.Flags().StringVar(&sourceFile, "source-file", "", "Path to the YAML flow source file (required)")
 	cmd.Flags().StringArrayVar(&tags, "tag", nil, "Tag (repeatable)")
 
+	_ = cmd.MarkFlagRequired("title")
+	_ = cmd.MarkFlagRequired("source-file")
 	return cmd
 }
 
@@ -674,12 +666,6 @@ func newBlueprintsCustomCreateCommand() *cobra.Command {
 		Short:   "Create a new internal blueprint.",
 		Example: `  kestractl blueprints custom create --title "My Blueprint" --source-file flow.yml`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if title == "" {
-				return fmt.Errorf("--title is required")
-			}
-			if sourceFile == "" {
-				return fmt.Errorf("--source-file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -697,6 +683,8 @@ func newBlueprintsCustomCreateCommand() *cobra.Command {
 	cmd.Flags().StringVar(&sourceFile, "source-file", "", "Path to the YAML flow source file (required)")
 	cmd.Flags().StringArrayVar(&tags, "tag", nil, "Tag (repeatable)")
 
+	_ = cmd.MarkFlagRequired("title")
+	_ = cmd.MarkFlagRequired("source-file")
 	return cmd
 }
 
@@ -743,12 +731,6 @@ func newBlueprintsCustomUpdateCommand() *cobra.Command {
 		Args:    cobra.ExactArgs(1),
 		Example: `  kestractl blueprints custom update <id> --title "Updated" --source-file flow.yml`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if title == "" {
-				return fmt.Errorf("--title is required")
-			}
-			if sourceFile == "" {
-				return fmt.Errorf("--source-file is required")
-			}
 			renderer, err := NewRendererFromFlags(cmd.OutOrStdout())
 			if err != nil {
 				return err
@@ -766,6 +748,8 @@ func newBlueprintsCustomUpdateCommand() *cobra.Command {
 	cmd.Flags().StringVar(&sourceFile, "source-file", "", "Path to the YAML flow source file (required)")
 	cmd.Flags().StringArrayVar(&tags, "tag", nil, "Tag (repeatable)")
 
+	_ = cmd.MarkFlagRequired("title")
+	_ = cmd.MarkFlagRequired("source-file")
 	return cmd
 }
 

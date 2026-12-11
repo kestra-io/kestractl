@@ -63,6 +63,7 @@ func addRoleMutationFlags(cmd *cobra.Command, m *roleMutation) {
 		"Permission as TYPE:LEVEL[,LEVEL] (e.g. FLOW:READ,CREATE). Repeatable.")
 	cmd.Flags().StringVar(&m.permFile, "permissions-file", "",
 		"Path to a YAML or JSON file mapping resource types to permission levels")
+	cmd.MarkFlagsMutuallyExclusive("permission", "permissions-file")
 }
 
 // markChanged records which flags the operator actually passed on the command.
@@ -75,12 +76,8 @@ func (m *roleMutation) markChanged(cmd *cobra.Command) {
 }
 
 // parsePermissions builds the permissions payload from either the repeatable
-// --permission flag or --permissions-file. Passing both is an error.
+// --permission flag or --permissions-file.
 func (m roleMutation) parsePermissions() (*kestra.IAMRoleControllerApiRoleCreateOrUpdateRequestPermissions, error) {
-	if len(m.permPairs) > 0 && m.permFile != "" {
-		return nil, fmt.Errorf("use either --permission or --permissions-file, not both")
-	}
-
 	perms := map[string][]string{}
 
 	if m.permFile != "" {
@@ -372,15 +369,12 @@ permission (via --permission or --permissions-file).`,
 
 	addRoleMutationFlags(cmd, &m)
 	_ = cmd.MarkFlagRequired("name")
+	cmd.MarkFlagsOneRequired("permission", "permissions-file")
 
 	return cmd
 }
 
 func runRolesCreate(client *Client, m roleMutation, renderer *Renderer) error {
-	if !m.permsSet {
-		return fmt.Errorf("at least one permission is required: use --permission or --permissions-file")
-	}
-
 	req, err := m.toRequest()
 	if err != nil {
 		return err

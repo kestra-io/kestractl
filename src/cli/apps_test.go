@@ -116,7 +116,7 @@ func TestAppsDeployCommand_NoFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --file is missing")
 	}
-	if !strings.Contains(err.Error(), "--file is required") {
+	if !strings.Contains(err.Error(), `"file" not set`) {
 		t.Fatalf("expected --file error, got: %v", err)
 	}
 }
@@ -165,7 +165,7 @@ func TestAppsUpdateCommand_NoFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --file is missing")
 	}
-	if !strings.Contains(err.Error(), "--file is required") {
+	if !strings.Contains(err.Error(), `"file" not set`) {
 		t.Fatalf("expected --file error, got: %v", err)
 	}
 }
@@ -332,7 +332,7 @@ func TestAppsImportCommand_NoFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --file is missing")
 	}
-	if !strings.Contains(err.Error(), "--file is required") {
+	if !strings.Contains(err.Error(), `"file" not set`) {
 		t.Fatalf("expected --file error, got: %v", err)
 	}
 }
@@ -571,7 +571,7 @@ func TestAppsFileMetaCommand_NoPath(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when --path is missing")
 	}
-	if !strings.Contains(err.Error(), "--path is required") {
+	if !strings.Contains(err.Error(), `"path" not set`) {
 		t.Fatalf("expected --path error, got: %v", err)
 	}
 }

@@ -30,7 +30,7 @@ All source lives in `src/cli/`. Each resource domain has `<resource>.go` and `<r
 
 **Output:** `render.go` provides a `Renderer` that routes to table (`tabwriter`) or JSON based on `--output`. All commands support both. Table headers are UPPERCASE.
 
-**Auth contexts:** Stored in `~/.kestractl/config.yaml` (permissions `0o600`). `auth.go` manages read/write. Multiple named contexts supported; `config use <name>` switches the active one.
+**Auth contexts:** Stored in `~/.kestractl/config.yaml` (permissions `0o600`). `auth.go` manages read/write. Multiple named contexts are supported. `config use <name>` changes the default. `--context <name>` or `KESTRACTL_CONTEXT` picks one for a single command without writing the file. An unknown name is an error, never a fallback to the default.
 
 **Telemetry:** `telemetry.go` fires a PostHog event per command in `PersistentPreRunE`. It does not block execution. Disable with `KESTRACTL_TELEMETRY_DISABLED=true`.
 
@@ -47,6 +47,8 @@ See `CONTRIBUTING.md` for the full checklist. Key points:
 - Writing raw SDK errors without `formatSDKError`
 - Not binding flags to Viper (breaks config precedence)
 - Using `os.Exit` in command handlers — return errors instead
+- Setting `SilenceUsage` on a command. The root's `PersistentPreRunE` turns usage off once the arguments, the flags and the `--output` flag are valid. `--output` can still come from env or config, so keep `validateOutputFormat()` in `RunE`
+- Checking a required flag inside `RunE`. Use `MarkFlagRequired` or a flag group (`MarkFlagsOneRequired`, `MarkFlagsMutuallyExclusive`) so the usage is printed. For a missing or conflicting flag only `RunE` can detect, set `cmd.SilenceUsage = false` before returning (see `flows_validate_by_query.go`). A bad flag value shows only its error
 
 **Security:** Never log credentials. `--verbose` must mask token/password values.
 
@@ -69,9 +71,9 @@ In addition to `Common pitfalls` above, check for:
 - **SSRF:** outbound requests to a user-supplied host/URL (`--server`, webhook-style flags) are validated, not blindly followed
 - **Resource leaks:** HTTP clients and file handles are closed; no goroutine started without a way to stop it
 - **Idempotency:** destructive commands (`delete`, `reset`) require explicit confirmation or a `--force`/`-y` flag
-- **SDK version pinning:** see `Release` below — a floating/`-SNAPSHOT`/`develop`-tracking Go SDK version is a review blocker for anything targeting `main`
+- **SDK version pinning:** see `Release` below — a floating/`-SNAPSHOT`/`develop`-tracking Go SDK version is a review blocker for anything targeting `main`. The upcoming SDK is checked separately by `next-sdk.yml`, which builds against client-sdk's newest `next/v*` branch every weekday without touching the committed `go.mod`. When it goes red, fix kestractl in a PR pinned to that `next/v*` commit and merge it once the SDK minor is tagged.
 
-**A running Kestra instance is required for QA.** Beyond unit tests, exercising a command for real needs a live Kestra instance — spin one up locally (see `e2e_tests/docker-setup/`) or point `--server`/config at one. Don't conclude a command is broken from unit tests alone.
+**A running Kestra instance is required for QA.** Beyond unit tests, exercising a command for real needs a live Kestra instance — spin one up locally (see `e2e_tests/docker-setup/`) or point `--server`/config at one. Prefer `../plugin-devtools/bin/kestra-core-run` (from the `plugin-devtools` repo): `kestra-core-run --docker` starts OSS, `kestra-core-run --docker --ee` starts EE (see `--help` for tags, ports and `--instance`). Pick the edition that matches what you test: EE for tenants, RBAC, users, impersonation and anything under `kestra.security.*`, OSS for the rest. Stop it with `kestra-core-run stop`. Don't conclude a command is broken from unit tests alone.
 
 **OSS vs EE:** some features only exist in Kestra **EE** (Enterprise Edition), not OSS — tenants, RBAC/roles, SSO, and anything under `kestra.security.*` config. Before filing a bug or reviewing a fix for one of these, confirm which edition the test instance is running.
 
