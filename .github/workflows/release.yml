@@ -23,7 +23,9 @@ on:
         required: false
       DOCKERHUB_TOKEN:
         required: false
-      SLACK_WEBHOOK_URL:
+      SLACK_PLUGINS_WEBHOOK_URL:
+        required: false
+      SLACK_RELEASES_WEBHOOK_URL:
         required: false
   # Manual entry point, doubling as the retry path. Leave `tag` empty for a dry
   # run -- builds the binaries and both container images and exercises the
@@ -199,7 +201,7 @@ jobs:
         uses: kestra-io/actions/composite/slack-status@main
         with:
           channel: 'C08KNSZGXQU'
-          webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          webhook-url: ${{ secrets.SLACK_RELEASES_WEBHOOK_URL }}
           users-map: ${{ vars.GITHUB_TO_SLACK_MAP }}
           suffix: ${{ steps.target.outputs.tag || github.ref_name }}
 
@@ -208,6 +210,6 @@ jobs:
         uses: kestra-io/actions/composite/slack-status@main
         with:
           channel: 'C09FE0QCN2E'
-          webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          webhook-url: ${{ secrets.SLACK_PLUGINS_WEBHOOK_URL }}
           users-map: ${{ vars.GITHUB_TO_SLACK_MAP }}
           suffix: ${{ steps.target.outputs.tag || github.ref_name }}
