@@ -39,6 +39,11 @@ func deviceServer(t *testing.T, statuses ...string) (*httptest.Server, *[]*http.
 				w.WriteHeader(http.StatusTooManyRequests)
 				return
 			}
+			if status == "drop" {
+				conn, _, _ := w.(http.Hijacker).Hijack()
+				_ = conn.Close()
+				return
+			}
 			if status == "503" {
 				w.WriteHeader(http.StatusServiceUnavailable)
 				return
@@ -312,10 +317,13 @@ func TestRunLoginShouldReuseTheContextOfTheSameHostOnly(t *testing.T) {
 
 func TestRunLoginShouldStopWhenCancelled(t *testing.T) {
 	server, _ := deviceServer(t, "PENDING")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	opts, _, _ := loginTestOptions(server.URL)
-	opts.wait = func(context.Context, time.Duration) error { return context.Canceled }
+	opts.wait = sleepContext
+	opts.openBrowser = func(string) error { cancel(); return nil }
 
-	err := runLogin(context.Background(), opts, NewAuthManager(t.TempDir()), textRenderer(&bytes.Buffer{}))
+	err := runLogin(ctx, opts, NewAuthManager(t.TempDir()), textRenderer(&bytes.Buffer{}))
 	if err == nil || !strings.Contains(err.Error(), "cancelled") {
 		t.Fatalf("expected a cancelled error, got: %v", err)
 	}
@@ -447,5 +455,107 @@ func TestSaveContextShouldWriteThroughASymlinkedConfig(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(target); !strings.Contains(string(data), "prod") {
 		t.Fatalf("expected the context to be written to the symlink target, got:\n%s", data)
+	}
+}
+
+func TestRunLoginShouldRetryWhenTheConnectionDrops(t *testing.T) {
+	server, _ := deviceServer(t, "drop", "APPROVED")
+	opts, _, _ := loginTestOptions(server.URL)
+
+	if err := runLogin(context.Background(), opts, NewAuthManager(t.TempDir()), textRenderer(&bytes.Buffer{})); err != nil {
+		t.Fatalf("expected the sign-in to survive a dropped connection, got: %v", err)
+	}
+}
+
+func TestRunLoginShouldPrintOnlyTheResultOnStdoutAsJSON(t *testing.T) {
+	server, _ := deviceServer(t, "APPROVED")
+	opts, _, _ := loginTestOptions(server.URL)
+	opts.contextName = "prod"
+	var stdout, stderr bytes.Buffer
+	renderer, _ := NewRenderer(OutputJSON, &stdout)
+
+	if err := runLogin(context.Background(), opts, NewAuthManager(t.TempDir()), renderer.WithErrWriter(&stderr)); err != nil {
+		t.Fatalf("runLogin returned error: %v", err)
+	}
+	var result loginResult
+	if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+		t.Fatalf("expected only JSON on stdout, got %q: %v", stdout.String(), err)
+	}
+	if result.Context != "prod" || result.TokenName != "kestractl-on-laptop" || !result.Default {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+	if !strings.Contains(stderr.String(), "Your code: WGVZ-KJDD") || strings.Contains(stderr.String()+stdout.String(), "the-api-token") {
+		t.Fatalf("expected the progress on stderr and no token anywhere, got stderr:\n%s", stderr.String())
+	}
+}
+
+func TestIsPlainHTTPToRemoteHostShouldOnlyFlagRemoteHTTP(t *testing.T) {
+	for host, want := range map[string]bool{
+		"http://kestra.example.com:8080": true,
+		"https://kestra.example.com":     false,
+		"http://localhost:8080":          false,
+		"http://127.0.0.1:8080":          false,
+		"http://[::1]:8080":              false,
+	} {
+		if got := isPlainHTTPToRemoteHost(host); got != want {
+			t.Errorf("isPlainHTTPToRemoteHost(%q) = %v, want %v", host, got, want)
+		}
+	}
+}
+
+func TestRunLoginShouldRefuseANamedContextOnAnotherTenant(t *testing.T) {
+	server, _ := deviceServer(t, "APPROVED")
+	manager := NewAuthManager(t.TempDir())
+	if err := manager.AddContext(AuthContext{Name: "prod", Host: server.URL, Tenant: "production", AuthMethod: "token", Token: "old"}); err != nil {
+		t.Fatalf("AddContext returned error: %v", err)
+	}
+	opts, _, _ := loginTestOptions(server.URL)
+	opts.hostIsSet = false
+	opts.contextName = "prod"
+	opts.tenant = "staging"
+
+	err := runLogin(context.Background(), opts, manager, textRenderer(&bytes.Buffer{}))
+	if err == nil || !strings.Contains(err.Error(), "is on the tenant 'production'") {
+		t.Fatalf("expected another tenant to be refused, got: %v", err)
+	}
+	if prod, _ := manager.GetContext("prod"); prod.Tenant != "production" || prod.Token != "old" {
+		t.Fatalf("the context must be left as it was, got %+v", prod)
+	}
+}
+
+func TestRunLoginShouldAskForAHostForANewContext(t *testing.T) {
+	server, requests := deviceServer(t, "APPROVED")
+	manager := NewAuthManager(t.TempDir())
+	if err := manager.AddContext(AuthContext{Name: "prod", Host: server.URL, AuthMethod: "token", Token: "t"}); err != nil {
+		t.Fatalf("AddContext returned error: %v", err)
+	}
+	opts, _, _ := loginTestOptions(server.URL)
+	opts.hostIsSet = false
+	opts.contextName = "stagign"
+
+	err := runLogin(context.Background(), opts, manager, textRenderer(&bytes.Buffer{}))
+	if err == nil || !strings.Contains(err.Error(), "pass --host") {
+		t.Fatalf("expected a new context without --host to be refused, got: %v", err)
+	}
+	if len(*requests) != 0 {
+		t.Fatalf("nothing must be sent to the default context's host, got %d requests", len(*requests))
+	}
+}
+
+func TestRunLoginShouldMatchTheContextNameAndHostRegardlessOfCase(t *testing.T) {
+	server, _ := deviceServer(t, "APPROVED")
+	manager := NewAuthManager(t.TempDir())
+	if err := manager.AddContext(AuthContext{Name: "Prod", Host: strings.Replace(server.URL, "http://", "HTTP://", 1), AuthMethod: "token", Token: "old"}); err != nil {
+		t.Fatalf("AddContext returned error: %v", err)
+	}
+	opts, _, _ := loginTestOptions(server.URL)
+	opts.contextName = "prod"
+
+	if err := runLogin(context.Background(), opts, manager, textRenderer(&bytes.Buffer{})); err != nil {
+		t.Fatalf("runLogin returned error: %v", err)
+	}
+	contexts, _, _ := manager.ListContexts()
+	if len(contexts) != 1 || contexts["Prod"].Token != "the-api-token" {
+		t.Fatalf("expected 'Prod' to be refreshed under its saved name, got %+v", contexts)
 	}
 }

@@ -141,7 +141,7 @@ On Kestra Enterprise Edition with `kestra.security.device-authorization.enabled:
 kestractl login prod --host https://kestra.example.com --tenant main --default
 ```
 
-kestractl shows a code and opens the verification page (`--no-browser` only prints its URL). Check that the page shows the same code and approve: the API token created for kestractl is saved in the context and never displayed. A context that already exists keeps its host: `login prod` signs in again to the host of `prod`, and a `--host` that points elsewhere is refused. Without a context name, `login` refreshes the context already signed in to the same host, on the same tenant when `--tenant` is given, and otherwise creates a context named after the host, the port and the tenant. The token that a refresh replaces stays valid until you revoke it in the UI.
+kestractl shows a code and opens the verification page (`--no-browser` only prints its URL). Check that the page shows the same code and approve: the API token created for kestractl is saved in the context and never displayed. A context that already exists keeps its host and tenant: `login prod` signs in again to the host of `prod`, and a `--host` or `--tenant` that differs is refused. A new context name needs `--host`. Without a context name, `login` refreshes the context already signed in to the same host, on the same tenant when `--tenant` is given, and otherwise creates a context named `host-port`, or `host-port-tenant` when `host-port` is already taken. The token that a refresh replaces stays valid until you revoke it in the UI.
 
 This creates a configuration file at `~/.kestractl/config.yaml`:
 

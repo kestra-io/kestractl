@@ -46,7 +46,6 @@ type loginOptions struct {
 	setDefault  bool
 	openBrowser func(string) error
 	wait        func(context.Context, time.Duration) error
-	httpClient  *http.Client
 	now         func() time.Time
 }
 
@@ -79,10 +78,11 @@ func newLoginCommand() *cobra.Command {
 code in the browser and approve, and the API token created for kestractl is
 saved in the context. The token is never displayed.
 
-The context is the one given as argument or with --context, signed in to its
-own host. Without one, a saved context that points at the same host, and at the
-same tenant when --tenant is given, the default one first, otherwise a new
-context named after the host, the port and the tenant. The token a refresh
+The context is the one given as argument or with --context. A saved context
+keeps its host and tenant; a new one needs --host. Without a name, a saved
+context on the same host, and on the same tenant when --tenant is given, is
+refreshed, the default one first. Otherwise a new context is named host-port,
+or host-port-tenant when host-port is already taken. The token a refresh
 replaces stays valid until it is revoked in the UI.
 
 Requires Kestra Enterprise Edition with
@@ -132,22 +132,18 @@ kestra.security.device-authorization.enabled set to true.`,
 }
 
 func runLogin(ctx context.Context, opts loginOptions, manager *AuthManager, renderer *Renderer) error {
-	progress := renderer.Writer()
-	if renderer.IsJSON() {
-		progress = renderer.ErrWriter()
-	}
+	progress := renderer.ErrWriter()
 	if opts.wait == nil {
 		opts.wait = sleepContext
 	}
 	if opts.now == nil {
 		opts.now = time.Now
 	}
-	if opts.httpClient == nil {
-		opts.httpClient = &http.Client{Timeout: 30 * time.Second}
+	client := http.Client{
+		Timeout: 30 * time.Second,
+		// A redirect would turn the POST into a GET, or resend the device code and the headers to another host.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	// A redirect would turn the POST into a GET, or resend the device code and the headers to another host.
-	client := *opts.httpClient
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 	contextName, host, existing, err := loginTarget(manager, opts)
 	if err != nil {
@@ -328,12 +324,18 @@ func loginTarget(manager *AuthManager, opts loginOptions) (string, string, *Auth
 	host := opts.host
 	name := opts.contextName
 	if name != "" {
-		if existing, ok := contexts[name]; ok {
+		if saved, existing, ok := findContext(contexts, name); ok {
+			name = saved
 			existingHost := normalizeHost(existing.Host)
-			if opts.hostIsSet && host != existingHost {
+			if opts.hostIsSet && !sameHost(host, existingHost) {
 				return "", "", nil, fmt.Errorf("the context '%s' points at %s, not %s: pass another context name, or remove it first with 'kestractl config remove %s'", name, existingHost, host, name)
 			}
+			if opts.tenant != "" && opts.tenant != existing.Tenant {
+				return "", "", nil, fmt.Errorf("the context '%s' is on the tenant '%s', not '%s': pass another context name, or remove it first with 'kestractl config remove %s'", name, existing.Tenant, opts.tenant, name)
+			}
 			host = existingHost
+		} else if !opts.hostIsSet {
+			return "", "", nil, fmt.Errorf("the context '%s' does not exist yet: pass --host with the Kestra instance to sign in to", name)
 		}
 	}
 	if host == "" {
@@ -345,17 +347,31 @@ func loginTarget(manager *AuthManager, opts loginOptions) (string, string, *Auth
 	if name == "" {
 		name = contextNameForHost(contexts, defaultName, host, opts.tenant)
 	}
-	if existing, ok := contexts[name]; ok && normalizeHost(existing.Host) == host {
+	if existing, ok := contexts[name]; ok && sameHost(existing.Host, host) {
 		return name, host, &existing, nil
 	}
 	return name, host, nil, nil
 }
 
+// findContext matches a context name regardless of case, as the rest of the CLI does, and returns the saved spelling.
+func findContext(contexts map[string]AuthContext, name string) (string, AuthContext, bool) {
+	for _, saved := range slices.Sorted(maps.Keys(contexts)) {
+		if strings.EqualFold(saved, name) {
+			return saved, contexts[saved], true
+		}
+	}
+	return "", AuthContext{}, false
+}
+
+func sameHost(a string, b string) bool {
+	return strings.EqualFold(normalizeHost(a), normalizeHost(b))
+}
+
 // contextNameForHost returns the context already signed in to the host, on the tenant when one is given,
-// otherwise a free name made of the host, the port and the tenant.
+// otherwise the first free name among host-port, host-port-tenant and a numbered suffix.
 func contextNameForHost(contexts map[string]AuthContext, defaultName string, host string, tenant string) string {
 	matches := func(context AuthContext) bool {
-		return normalizeHost(context.Host) == host && ("" == tenant || context.Tenant == tenant)
+		return sameHost(context.Host, host) && ("" == tenant || context.Tenant == tenant)
 	}
 	if current, ok := contexts[defaultName]; ok && matches(current) {
 		return defaultName
@@ -378,13 +394,13 @@ func contextNameForHost(contexts map[string]AuthContext, defaultName string, hos
 		candidates = append(candidates, base+"-"+tenant)
 	}
 	for _, name := range candidates {
-		if _, taken := contexts[name]; !taken {
+		if _, _, taken := findContext(contexts, name); !taken {
 			return name
 		}
 	}
 	for i := 2; ; i++ {
 		name := candidates[len(candidates)-1] + "-" + strconv.Itoa(i)
-		if _, taken := contexts[name]; !taken {
+		if _, _, taken := findContext(contexts, name); !taken {
 			return name
 		}
 	}
