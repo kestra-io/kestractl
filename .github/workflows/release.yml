@@ -111,6 +111,10 @@ jobs:
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
           go-version: "1.27"
+          # Without it setup-go takes the runner's cached 1.27.x, which lags the
+          # newest patch: 3.17.1 shipped with go1.27.4 two days after go1.27.5
+          # (stdlib CVEs, security tower SEC-3000).
+          check-latest: true
           cache: true
 
       # QEMU + buildx: the arm64 Alpine image runs `apk add` under emulation.
