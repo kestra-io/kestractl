@@ -286,7 +286,7 @@ func TestRunPluginsGet_RepositoryMissCostsOneRequestAndNoWarning(t *testing.T) {
 func TestRunPluginsGet_SnapshotDownloadsItsLastBuild(t *testing.T) {
 	const jar = "/io/kestra/plugin/plugin-split/1.0.0-SNAPSHOT/plugin-split-1.0.0-20261223.144352-7.jar"
 	tests := map[string]string{
-		"files listed": `<snapshot><timestamp>20261223.144352</timestamp><buildNumber>7</buildNumber></snapshot>
+		"files listed": `<snapshot><timestamp>20261223.144352</timestamp><buildNumber>10</buildNumber></snapshot>
 			<snapshotVersions>
 				<snapshotVersion><classifier>sources</classifier><extension>jar</extension><value>1.0.0-20261223.144352-8</value></snapshotVersion>
 				<snapshotVersion><extension>pom</extension><value>1.0.0-20261223.144352-9</value></snapshotVersion>
@@ -354,5 +354,47 @@ func TestRunPluginsGet_SnapshotRejectsAFileNameOutsideTheRepositoryPath(t *testi
 
 	if err == nil || !strings.Contains(err.Error(), "invalid snapshot version") {
 		t.Fatalf("expected the file name to be rejected, got: %v", err)
+	}
+}
+
+// A repository that keeps the plain file name may still publish a maven-metadata.xml, which then names no build.
+func TestRunPluginsGet_SnapshotWithoutABuildInItsMetadataDownloadsThePlainName(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/io/kestra/plugin/plugin-split/1.0.0-SNAPSHOT/maven-metadata.xml":
+			fmt.Fprint(w, `<metadata><versioning><lastUpdated>20261223144352</lastUpdated></versioning></metadata>`)
+		case "/io/kestra/plugin/plugin-split/1.0.0-SNAPSHOT/plugin-split-1.0.0-SNAPSHOT.jar":
+			fmt.Fprint(w, "plain name")
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+
+	var out bytes.Buffer
+	if err := runPluginsGet(&out, splitPlugin("1.0.0-SNAPSHOT"), "", dir, false, nil, []string{server.URL}, "", "", time.Minute); err != nil {
+		t.Fatalf("unexpected error: %v\n%s", err, out.String())
+	}
+
+	if got := readSplitJAR(t, dir, "1.0.0-SNAPSHOT"); got != "plain name" {
+		t.Errorf("expected the plain file, got %q", got)
+	}
+}
+
+func TestRunPluginsGet_SnapshotMetadataErrorDoesNotFallThrough(t *testing.T) {
+	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer broken.Close()
+	next := newFakeMavenRepository(t, "next", "1.0.0-SNAPSHOT")
+
+	err := runPluginsGet(&bytes.Buffer{}, splitPlugin("1.0.0-SNAPSHOT"), "", t.TempDir(), false, nil, []string{broken.URL, next.server.URL}, "", "", time.Minute)
+
+	if err == nil || !strings.Contains(err.Error(), "HTTP 500") || !strings.Contains(err.Error(), "maven-metadata.xml") {
+		t.Fatalf("expected the metadata error to be reported, got: %v", err)
+	}
+	if next.jarRequested("1.0.0-SNAPSHOT") {
+		t.Error("a broken repository must not be skipped silently")
 	}
 }
