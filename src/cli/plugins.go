@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -126,6 +127,9 @@ By default plugins are fetched from Maven Central. Use --maven-repository to
 point at a custom registry (mirror, internal Nexus/Artifactory, etc.). Repeat it to
 use several repositories: each JAR is looked up in the order given, and the next
 repository is tried only when one answers 404.
+
+A -SNAPSHOT version given to --plugins downloads its last published build. A JAR already in
+--plugins-dir is kept, so add --force-redownload to get a newer build of the same snapshot.
 
 --maven-repository, --maven-username and --maven-password can also be set with the
 KESTRACTL_MAVEN_REPOSITORY (space- or comma-separated), KESTRACTL_MAVEN_USERNAME and
@@ -999,7 +1003,6 @@ func downloadJARFromRepositories(ctx context.Context, logf func(string, ...any),
 // is tried, and a .sha1 problem is only reported for the repository that actually serves the JAR.
 func downloadJAR(ctx context.Context, logf func(string, ...any), p pluginArtifact, destDir string, forceRedownload bool, repository mavenRepository) (int64, bool, error) {
 	destPath := filepath.Join(destDir, pluginFileName(p))
-	jarURL := mavenJARURL(p, repository.url)
 	label := fmt.Sprintf("%s:%s:%s", p.GroupID, p.ArtifactID, p.Version)
 
 	if !forceRedownload {
@@ -1008,36 +1011,13 @@ func downloadJAR(ctx context.Context, logf func(string, ...any), p pluginArtifac
 		}
 	}
 
-	var resp *http.Response
-	for attempt := 0; ; attempt++ {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, jarURL, nil)
-		if err != nil {
-			return 0, false, fmt.Errorf("failed to build request: %w", err)
-		}
-		for k, v := range repository.headers {
-			req.Header.Set(k, v)
-		}
-		if repository.username != "" || repository.password != "" {
-			req.SetBasicAuth(repository.username, repository.password)
-		}
-		resp, err = http.DefaultClient.Do(req)
-		if err != nil {
-			return 0, false, fmt.Errorf("HTTP request failed: %w", err)
-		}
-		if resp.StatusCode != http.StatusTooManyRequests {
-			break
-		}
-		resp.Body.Close()
-		if attempt >= len(rateLimitWaits) {
-			return 0, false, errRateLimited
-		}
-		wait := rateLimitWaits[attempt]
-		logf("  [429] rate limited on %s — waiting %s (retry %d/%d)\n", label, wait, attempt+1, len(rateLimitWaits))
-		select {
-		case <-time.After(wait):
-		case <-ctx.Done():
-			return 0, false, ctx.Err()
-		}
+	jarURL, err := resolveJARURL(ctx, logf, p, label, repository)
+	if err != nil {
+		return 0, false, err
+	}
+	resp, err := getFromRepository(ctx, logf, jarURL, label, repository)
+	if err != nil {
+		return 0, false, err
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
@@ -1089,6 +1069,94 @@ func downloadJAR(ctx context.Context, logf func(string, ...any), p pluginArtifac
 	}
 	finalized = true
 	return n, false, nil
+}
+
+// getFromRepository requests url with the repository's credentials, retrying while it is rate limited.
+func getFromRepository(ctx context.Context, logf func(string, ...any), url string, label string, repository mavenRepository) (*http.Response, error) {
+	for attempt := 0; ; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return nil, fmt.Errorf("failed to build request: %w", err)
+		}
+		for k, v := range repository.headers {
+			req.Header.Set(k, v)
+		}
+		if repository.username != "" || repository.password != "" {
+			req.SetBasicAuth(repository.username, repository.password)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("HTTP request failed: %w", err)
+		}
+		if resp.StatusCode != http.StatusTooManyRequests {
+			return resp, nil
+		}
+		resp.Body.Close()
+		if attempt >= len(rateLimitWaits) {
+			return nil, errRateLimited
+		}
+		wait := rateLimitWaits[attempt]
+		logf("  [429] rate limited on %s — waiting %s (retry %d/%d)\n", label, wait, attempt+1, len(rateLimitWaits))
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+// mavenSnapshotMetadata is the part of a snapshot version's maven-metadata.xml that names its last build.
+type mavenSnapshotMetadata struct {
+	Timestamp   string `xml:"versioning>snapshot>timestamp"`
+	BuildNumber string `xml:"versioning>snapshot>buildNumber"`
+	Files       []struct {
+		Classifier string `xml:"classifier"`
+		Extension  string `xml:"extension"`
+		Value      string `xml:"value"`
+	} `xml:"versioning>snapshotVersions>snapshotVersion"`
+}
+
+// jarVersion returns the version in the file name of the last JAR published for version, or version itself
+// when the metadata names no build, as in a repository that keeps the plain -SNAPSHOT file name.
+func (m mavenSnapshotMetadata) jarVersion(version string) string {
+	for _, f := range m.Files {
+		if f.Extension == "jar" && f.Classifier == "" && f.Value != "" {
+			return f.Value
+		}
+	}
+	if m.Timestamp != "" && m.BuildNumber != "" {
+		return strings.TrimSuffix(version, "SNAPSHOT") + m.Timestamp + "-" + m.BuildNumber
+	}
+	return version
+}
+
+// resolveJARURL returns the download URL of the plugin JAR. Repositories store each build of a -SNAPSHOT version
+// under a timestamped file name, which only the version's maven-metadata.xml gives.
+func resolveJARURL(ctx context.Context, logf func(string, ...any), p pluginArtifact, label string, repository mavenRepository) (string, error) {
+	if !strings.HasSuffix(p.Version, "-SNAPSHOT") {
+		return mavenJARURL(p, repository.url), nil
+	}
+	metadataURL := mavenVersionURL(p, repository.url) + "/maven-metadata.xml"
+	resp, err := getFromRepository(ctx, logf, metadataURL, label, repository)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return mavenJARURL(p, repository.url), nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("repository returned HTTP %d at %s", resp.StatusCode, metadataURL)
+	}
+	var metadata mavenSnapshotMetadata
+	if err := xml.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&metadata); err != nil {
+		return "", fmt.Errorf("cannot read %s: %w", metadataURL, err)
+	}
+	jarVersion := metadata.jarVersion(p.Version)
+	if !validCoordinatePart.MatchString(jarVersion) {
+		return "", fmt.Errorf("invalid snapshot version %q in %s", jarVersion, metadataURL)
+	}
+	return fmt.Sprintf("%s/%s-%s.jar", mavenVersionURL(p, repository.url), p.ArtifactID, jarVersion), nil
 }
 
 // verifySHA1 checks a downloaded JAR against the .sha1 its repository publishes. A missing, unreadable or
@@ -1177,9 +1245,12 @@ func fetchExpectedSHA1(ctx context.Context, logf func(string, ...any), jarURL st
 	}
 }
 
+// mavenVersionURL builds the URL of the directory of a plugin version in a Maven repository.
+func mavenVersionURL(p pluginArtifact, base string) string {
+	return fmt.Sprintf("%s/%s/%s/%s", base, strings.ReplaceAll(p.GroupID, ".", "/"), p.ArtifactID, p.Version)
+}
+
 // mavenJARURL builds the Maven repository download URL for a plugin artifact.
 func mavenJARURL(p pluginArtifact, base string) string {
-	groupPath := strings.ReplaceAll(p.GroupID, ".", "/")
-	return fmt.Sprintf("%s/%s/%s/%s/%s-%s.jar",
-		base, groupPath, p.ArtifactID, p.Version, p.ArtifactID, p.Version)
+	return fmt.Sprintf("%s/%s-%s.jar", mavenVersionURL(p, base), p.ArtifactID, p.Version)
 }
