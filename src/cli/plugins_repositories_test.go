@@ -281,3 +281,78 @@ func TestRunPluginsGet_RepositoryMissCostsOneRequestAndNoWarning(t *testing.T) {
 		t.Errorf("expected no warning, got:\n%s", out.String())
 	}
 }
+
+// A repository stores a snapshot under the timestamped name of each build, never under the plain -SNAPSHOT one.
+func TestRunPluginsGet_SnapshotDownloadsItsLastBuild(t *testing.T) {
+	const jar = "/io/kestra/plugin/plugin-split/1.0.0-SNAPSHOT/plugin-split-1.0.0-20261223.144352-7.jar"
+	tests := map[string]string{
+		"files listed": `<snapshot><timestamp>20261223.144352</timestamp><buildNumber>7</buildNumber></snapshot>
+			<snapshotVersions>
+				<snapshotVersion><classifier>sources</classifier><extension>jar</extension><value>1.0.0-20261223.144352-8</value></snapshotVersion>
+				<snapshotVersion><extension>pom</extension><value>1.0.0-20261223.144352-9</value></snapshotVersion>
+				<snapshotVersion><extension>jar</extension><value>1.0.0-20261223.144352-7</value></snapshotVersion>
+			</snapshotVersions>`,
+		"last build only": `<snapshot><timestamp>20261223.144352</timestamp><buildNumber>7</buildNumber></snapshot>`,
+	}
+	for name, versioning := range tests {
+		t.Run(name, func(t *testing.T) {
+			var unauthenticated []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if user, password, _ := r.BasicAuth(); user != "bob" || password != "secret" {
+					unauthenticated = append(unauthenticated, r.URL.Path)
+				}
+				switch r.URL.Path {
+				case "/io/kestra/plugin/plugin-split/1.0.0-SNAPSHOT/maven-metadata.xml":
+					fmt.Fprintf(w, `<?xml version="1.0" encoding="UTF-8"?><metadata><versioning>%s</versioning></metadata>`, versioning)
+				case jar:
+					fmt.Fprint(w, "last build")
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			dir := t.TempDir()
+
+			var out bytes.Buffer
+			if err := runPluginsGet(&out, splitPlugin("1.0.0-SNAPSHOT"), "", dir, false, nil, []string{server.URL}, "bob", "secret", time.Minute); err != nil {
+				t.Fatalf("unexpected error: %v\n%s", err, out.String())
+			}
+
+			if got := readSplitJAR(t, dir, "1.0.0-SNAPSHOT"); got != "last build" {
+				t.Errorf("expected the last build, got %q", got)
+			}
+			if len(unauthenticated) > 0 {
+				t.Errorf("requests sent without the credentials: %v", unauthenticated)
+			}
+		})
+	}
+}
+
+func TestRunPluginsGet_SnapshotIsLookedUpInTheNextRepository(t *testing.T) {
+	releases := newFakeMavenRepository(t, "releases", "1.0.0")
+	// no maven-metadata.xml: a mirror that keeps the plain file name
+	snapshots := newFakeMavenRepository(t, "snapshots", "1.1.0-SNAPSHOT")
+	dir := t.TempDir()
+
+	var out bytes.Buffer
+	if err := runPluginsGet(&out, splitPlugin("1.1.0-SNAPSHOT"), "", dir, false, nil, []string{releases.server.URL, snapshots.server.URL}, "", "", time.Minute); err != nil {
+		t.Fatalf("unexpected error: %v\n%s", err, out.String())
+	}
+
+	if got := readSplitJAR(t, dir, "1.1.0-SNAPSHOT"); got != "snapshots" {
+		t.Errorf("expected the JAR from snapshots, got it from %s", got)
+	}
+}
+
+func TestRunPluginsGet_SnapshotRejectsAFileNameOutsideTheRepositoryPath(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<metadata><versioning><snapshotVersions><snapshotVersion><extension>jar</extension><value>../../evil</value></snapshotVersion></snapshotVersions></versioning></metadata>`)
+	}))
+	defer server.Close()
+
+	err := runPluginsGet(&bytes.Buffer{}, splitPlugin("1.0.0-SNAPSHOT"), "", t.TempDir(), false, nil, []string{server.URL}, "", "", time.Minute)
+
+	if err == nil || !strings.Contains(err.Error(), "invalid snapshot version") {
+		t.Fatalf("expected the file name to be rejected, got: %v", err)
+	}
+}
