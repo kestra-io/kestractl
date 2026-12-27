@@ -287,11 +287,26 @@ func initializeConfig(cmd *cobra.Command) error {
 	// Read directly from the persistent flagset when explicitly set by the user.
 	if f := cmd.Root().PersistentFlags().Lookup(FlagHeader); f != nil && f.Changed {
 		globalFlags.Headers, _ = cmd.Root().PersistentFlags().GetStringArray(FlagHeader)
+	} else if env, ok := viper.Get(FlagHeader).(string); ok {
+		globalFlags.Headers = splitHeaderValue(env)
 	} else {
 		globalFlags.Headers = viper.GetStringSlice(FlagHeader)
 	}
 
 	return nil
+}
+
+// splitHeaderValue splits KESTRACTL_HEADER. Whitespace separates several
+// headers ("A:1 B:2"), but one header may hold spaces too ("A: 1"), so the value
+// is split only when every part is a complete "Name:value" header.
+func splitHeaderValue(value string) []string {
+	parts := strings.Fields(value)
+	for _, part := range parts {
+		if name, v, found := strings.Cut(part, ":"); !found || name == "" || v == "" {
+			return []string{value}
+		}
+	}
+	return parts
 }
 
 // Execute runs the CLI.
