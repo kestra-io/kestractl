@@ -3,6 +3,10 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -69,6 +73,55 @@ func TestUsagePrintedOnlyForUsageErrors(t *testing.T) {
 			}
 			if got := strings.Count(out.String(), "Usage:"); got != want {
 				t.Fatalf("usage printed %d times, want %d, output:\n%s", got, want, out.String())
+			}
+		})
+	}
+}
+
+func TestHeaderFromEnvironment(t *testing.T) {
+	tests := []struct {
+		env  string
+		want map[string]string
+	}{
+		{env: "X-Api-Key:abc", want: map[string]string{"X-Api-Key": "abc"}},
+		{env: "X-Api-Key: abc", want: map[string]string{"X-Api-Key": "abc"}},
+		{env: "X-Api-Key:Bearer abc", want: map[string]string{"X-Api-Key": "Bearer abc"}},
+		{env: "X-Api-Key: https://example.com", want: map[string]string{"X-Api-Key": "https://example.com"}},
+		{env: "X-Api-Key:1 X-Other:2", want: map[string]string{"X-Api-Key": "1", "X-Other": "2"}},
+	}
+
+	config := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(config, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.env, func(t *testing.T) {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			origFlags := globalFlags
+			t.Cleanup(func() { globalFlags = origFlags })
+
+			var got http.Header
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = r.Header.Clone()
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"results":[],"total":0}`))
+			}))
+			defer server.Close()
+
+			t.Setenv("KESTRACTL_TELEMETRY_DISABLED", "true")
+			t.Setenv("KESTRACTL_VERSION_CHECK_DISABLED", "true")
+			t.Setenv("KESTRACTL_HEADER", tt.env)
+
+			if _, err := executeCommand(NewRootCommand(), "kv", "list",
+				"--config", config, "--host", server.URL, "--tenant", "main", "--token", "t"); err != nil {
+				t.Fatalf("kv list: %v", err)
+			}
+			for name, want := range tt.want {
+				if got.Get(name) != want {
+					t.Errorf("header %s = %q, want %q", name, got.Get(name), want)
+				}
 			}
 		})
 	}
